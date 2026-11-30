@@ -45,21 +45,24 @@ public sealed class ShadowMood3DRenderer
     private static readonly Color KeypadAlarmOuterBaseColor = new(244, 63, 94, 255);
     private static readonly Color KeypadAlarmInnerBaseColor = new(255, 96, 116, 255);
     private static readonly Color KeypadAlarmBeaconBaseColor = new(255, 80, 100, 255);
+    private static readonly Vector2 PenthouseVaultMin = new(860f, 32f);
+    private static readonly Vector2 PenthouseVaultMax = new(1248f, 368f);
 
     public void Draw(
         ShadowLightingController lightingController,
         IReadOnlyList<RectangleBounds> architecturalWalls,
         IReadOnlyList<Vector2> keypadPositions,
-        float elapsedSeconds)
+        float elapsedSeconds,
+        bool isPenthouse = false)
     {
         Rlgl.DisableDepthMask();
-        DrawZoneDarknessVeils(lightingController);
+        DrawZoneDarknessVeils(lightingController, isPenthouse);
         DrawWallAmbientShadowSkirts(architecturalWalls);
         DrawEmissiveKeypadAccents(lightingController, keypadPositions, elapsedSeconds);
         Rlgl.EnableDepthMask();
     }
 
-    private static void DrawZoneDarknessVeils(ShadowLightingController controller)
+    private static void DrawZoneDarknessVeils(ShadowLightingController controller, bool isPenthouse)
     {
         byte floorAlpha = (byte)Math.Clamp(controller.AmbientDarknessIntensity * MaxFloorVeilAlpha, 0f, MaxFloorVeilAlpha);
         var floorCenter = new Vector3(
@@ -74,8 +77,10 @@ public sealed class ShadowMood3DRenderer
             Viewport3DConfig.MapHeight,
             WithAlpha(FloorVeilBaseColor, floorAlpha));
 
-        Vector2 vaultCenter2D = (Viewport3DConfig.VaultZoneMin + Viewport3DConfig.VaultZoneMax) * HalfScale;
-        Vector2 vaultSize2D = Viewport3DConfig.VaultZoneMax - Viewport3DConfig.VaultZoneMin;
+        Vector2 vaultMin = isPenthouse ? PenthouseVaultMin : Viewport3DConfig.VaultZoneMin;
+        Vector2 vaultMax = isPenthouse ? PenthouseVaultMax : Viewport3DConfig.VaultZoneMax;
+        Vector2 vaultCenter2D = (vaultMin + vaultMax) * HalfScale;
+        Vector2 vaultSize2D = vaultMax - vaultMin;
         float vaultDarkness = controller.GetZoneDarkness(vaultCenter2D);
         byte vaultAlpha = (byte)Math.Clamp(vaultDarkness * MaxVaultFloorAlpha, 0f, MaxVaultFloorAlpha);
 

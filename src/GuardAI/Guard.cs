@@ -16,9 +16,12 @@ public sealed class Guard
     private const float DefaultMoveSpeed = 80f;
     private const float DefaultTurnRate = 360f;
     private const float WaypointReachThreshold = 6f;
+    private const float StuckProgressThresholdRatio = 0.15f;
     private const float DirectionEpsilonSquared = 0.0001f;
     private const float FullCircleDegrees = 360f;
     private const float HalfCircleDegrees = 180f;
+
+    private IReadOnlyList<RectangleBounds>? _activeWalls;
 
     public string Id { get; }
     public Vector2 Position { get; set; }
@@ -109,6 +112,7 @@ public sealed class Guard
 
     public void Update(float deltaTime, GameContext context)
     {
+        _activeWalls = context.Walls;
         IGuardState nextState = CurrentState.Update(deltaTime, context);
         if (context.Walls.Count > 0)
         {
@@ -128,7 +132,10 @@ public sealed class Guard
             return true;
         }
 
-        Vector2 targetNode = path[currentIndex];
+        Vector2 rawTarget = path[currentIndex];
+        Vector2 targetNode = _activeWalls is { Count: > 0 }
+            ? CollisionHelper.ResolveWallCollision(rawTarget, CollisionHelper.DefaultActorRadius, _activeWalls)
+            : rawTarget;
         Vector2 toTarget = targetNode - Position;
         float distance = toTarget.Length();
         float step = MoveSpeed * speedMultiplier * deltaTime;
@@ -142,7 +149,20 @@ public sealed class Guard
 
         Vector2 direction = Vector2.Normalize(toTarget);
         RotateToward(direction, deltaTime);
+        Vector2 previousPosition = Position;
         Position += direction * step;
+
+        if (_activeWalls is { Count: > 0 })
+        {
+            Position = CollisionHelper.ResolveWallCollision(Position, CollisionHelper.DefaultActorRadius, _activeWalls);
+            float movedDistance = Vector2.Distance(previousPosition, Position);
+            if (step > 0f && movedDistance < step * StuckProgressThresholdRatio)
+            {
+                currentIndex++;
+                return currentIndex >= path.Count;
+            }
+        }
+
         return false;
     }
 

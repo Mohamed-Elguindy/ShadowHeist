@@ -437,4 +437,102 @@ public sealed class WorldLightingTests
         Assert.NotNull(mapData.GlassHazards);
         Assert.Empty(mapData.GlassHazards!);
     }
+
+    [Fact]
+    public void Level2PenthouseJson_HasNoWallOverlapsAndHasValidLasersGlassGuardsAndLoot()
+    {
+        using var context = new GameContext();
+        string mapPath = Path.Combine(AppContext.BaseDirectory, "assets", "maps", "level2_penthouse.json");
+        LevelMapData mapData = MapLoader.LoadFromFile(mapPath, context);
+
+        Assert.Equal("Level 2: Skyglass Penthouse", mapData.LevelName);
+        Assert.NotNull(mapData.Obstacles);
+        Assert.NotNull(mapData.Guards);
+        Assert.NotNull(mapData.Interactables);
+        Assert.NotNull(mapData.Lasers);
+        Assert.NotNull(mapData.GlassHazards);
+        Assert.True(mapData.Lasers!.Count >= 2);
+        Assert.True(mapData.Guards!.Count >= 3);
+
+        int totalCash = mapData.Interactables!
+            .Where(i => string.Equals(i.Type, "LootCrate", StringComparison.OrdinalIgnoreCase))
+            .Sum(i => i.CashValue);
+        Assert.True(totalCash >= HeistConstants.TargetCashGoal);
+
+        foreach (MapPropObstacle obstacle in mapData.Obstacles!)
+        {
+            RectangleBounds ob = obstacle.ToBounds();
+            foreach (RectangleBounds wall in mapData.Walls)
+            {
+                bool overlaps = ob.X < wall.X + wall.Width && ob.X + ob.Width > wall.X &&
+                                ob.Y < wall.Y + wall.Height && ob.Y + ob.Height > wall.Y;
+                Assert.False(overlaps, $"Penthouse obstacle {obstacle.Kind} at ({ob.X},{ob.Y}) overlaps wall ({wall.X},{wall.Y}).");
+            }
+        }
+
+        foreach (GlassHazardSpawnData glass in mapData.GlassHazards!)
+        {
+            RectangleBounds gb = glass.Bounds;
+            foreach (RectangleBounds wall in mapData.Walls)
+            {
+                bool overlaps = gb.X < wall.X + wall.Width && gb.X + gb.Width > wall.X &&
+                                gb.Y < wall.Y + wall.Height && gb.Y + gb.Height > wall.Y;
+                Assert.False(overlaps, $"Penthouse glass {glass.Id} at ({gb.X},{gb.Y}) overlaps wall ({wall.X},{wall.Y}).");
+            }
+        }
+
+        foreach (MapGuardDto guard in mapData.Guards!)
+        {
+            foreach (Vector2 wp in guard.Waypoints)
+            {
+                Vector2 resolved = CollisionHelper.ResolveWallCollision(wp, CollisionHelper.DefaultActorRadius, context.Walls);
+                Assert.Equal(wp, resolved);
+            }
+        }
+
+        foreach (LaserSpawnData spawn in mapData.Lasers!)
+        {
+            var laser = new LaserTripwire(spawn.Id, spawn.Origin, spawn.Direction);
+            laser.Update(context);
+            Assert.NotEqual(laser.Origin, laser.BeamEnd);
+            Assert.Contains(
+                mapData.Interactables!,
+                i => string.Equals(i.Type, "LaserSwitch", StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(i.TargetId, spawn.Id, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public void AudioManager_InitializeAndDisposeHeadlessly_DoesNotThrow()
+    {
+        using var context = new GameContext();
+        using var audioManager = new AudioManager();
+
+        audioManager.Initialize(context);
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(100f, 100f), 120f, "TestStep"));
+        context.EventBus.Publish(new AlarmTriggeredEvent(new Vector2(200f, 200f), "LaserTripwire:test"));
+        audioManager.Dispose();
+
+        Assert.False(audioManager.IsInitialized);
+    }
+
+    [Fact]
+    public void WorldLightingModule_WhenInitializedWithPenthouseMap_SpawnsPenthouseLasersAndGlassHazards()
+    {
+        using var context = new GameContext
+        {
+            SelectedMapPath = Path.Combine(AppContext.BaseDirectory, "assets", "maps", "level2_penthouse.json")
+        };
+        using var module = new WorldLightingModule();
+
+        module.Init(context);
+        module.Update(0.016f, context);
+        module.DrawHud(context);
+
+        Assert.NotNull(module.CurrentMap);
+        Assert.Equal("Level 2: Skyglass Penthouse", module.CurrentMap!.LevelName);
+        Assert.Equal(2, module.Lasers.Count);
+        Assert.Equal(2, module.GlassHazards.Count);
+        Assert.NotEmpty(module.PlayerVisionCone);
+    }
 }

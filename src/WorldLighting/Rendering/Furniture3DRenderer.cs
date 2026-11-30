@@ -21,7 +21,26 @@ public sealed class Furniture3DRenderer
     public void Load(ToonModelLibrary library)
     {
         _library = library;
-        foreach (FurnitureSpec spec in BankFurnitureLayout.LobbyFurniture)
+        LoadFurnitureSet(library, BankFurnitureLayout.LobbyFurniture);
+        LoadFurnitureSet(library, BankFurnitureLayout.PenthouseFurniture);
+    }
+
+    public void Draw(bool isPenthouse = false)
+    {
+        if (_library is null)
+        {
+            return;
+        }
+
+        foreach (FurnitureSpec spec in BankFurnitureLayout.GetLayoutForLevel(isPenthouse))
+        {
+            DrawFurniturePiece(spec);
+        }
+    }
+
+    private void LoadFurnitureSet(ToonModelLibrary library, IReadOnlyList<FurnitureSpec> specs)
+    {
+        foreach (FurnitureSpec spec in specs)
         {
             if (_furnitureModels.ContainsKey(spec.AssetKey))
             {
@@ -33,19 +52,6 @@ public sealed class Furniture3DRenderer
             {
                 _furnitureModels[spec.AssetKey] = loaded;
             }
-        }
-    }
-
-    public void Draw()
-    {
-        if (_library is null)
-        {
-            return;
-        }
-
-        foreach (FurnitureSpec spec in BankFurnitureLayout.LobbyFurniture)
-        {
-            DrawFurniturePiece(spec);
         }
     }
 

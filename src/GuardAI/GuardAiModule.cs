@@ -103,6 +103,11 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
 
     private void HandleNoiseEmitted(NoiseEmittedEvent noiseEvent, IReadOnlyList<RectangleBounds> walls)
     {
+        if (string.Equals(noiseEvent.SourceName, "DebugClickNoise", StringComparison.Ordinal))
+        {
+            return;
+        }
+
         _renderer?.RecordNoisePulse(noiseEvent.Origin, noiseEvent.Radius);
 
         foreach (Guard guard in _guards)

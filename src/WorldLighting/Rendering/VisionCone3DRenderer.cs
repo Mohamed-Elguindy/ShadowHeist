@@ -28,9 +28,9 @@ public static class VisionCone3DRenderer
     private static readonly Color PlayerConeFillColor = new(56, 225, 255, 36);
     private static readonly Color PlayerConeEdgeColor = new(110, 235, 255, 115);
 
-    public static void DrawWarmLampGlows()
+    public static void DrawWarmLampGlows(bool isPenthouse = false)
     {
-        foreach (FurnitureSpec spec in BankFurnitureLayout.LobbyFurniture)
+        foreach (FurnitureSpec spec in BankFurnitureLayout.GetLayoutForLevel(isPenthouse))
         {
             if (!spec.EmitsWarmGlow)
             {

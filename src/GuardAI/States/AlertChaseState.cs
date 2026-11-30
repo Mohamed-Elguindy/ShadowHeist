@@ -15,7 +15,7 @@ public sealed class AlertChaseState : IGuardPathState
     private const float CatchRadius = 28f;
     private const float SearchTimeoutSeconds = 5f;
     private const float AlertVisionMultiplier = 1.25f;
-    private const float AlertHalfAngleDegrees = 55f;
+    private const float AlertHalfAngleDegrees = 180f;
     private const float RepathDistanceSquared = 64f;
 
     private readonly Guard _guard;
@@ -66,9 +66,19 @@ public sealed class AlertChaseState : IGuardPathState
         }
 
         float speedMultiplier = ChaseSpeed / MathF.Max(1f, _guard.MoveSpeed);
-        _guard.StepAlongPath(_pathWaypoints, ref _currentPathIndex, deltaTime, speedMultiplier);
+        bool reachedEndOfPath = _guard.StepAlongPath(_pathWaypoints, ref _currentPathIndex, deltaTime, speedMultiplier);
 
-        return _lostSightTimer <= 0f ? new PatrolState(_guard, _patrolWaypoints) : this;
+        if (_lostSightTimer <= 0f)
+        {
+            return new PatrolState(_guard, _patrolWaypoints);
+        }
+
+        if (reachedEndOfPath && _lostSightTimer < SearchTimeoutSeconds)
+        {
+            return new SuspiciousState(_guard, _lastSeenPosition, new PatrolState(_guard, _patrolWaypoints), context.Walls);
+        }
+
+        return this;
     }
 
     private void EnsureAlarmActive(GameContext context)
