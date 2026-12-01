@@ -26,14 +26,7 @@ public sealed class Architecture3DRenderer
     private const float GetawayPulseSpeed = 3f;
     private const float GetawayPadFillHeight = 1f;
     private const float GetawayPadWireHeight = 1.5f;
-    private const float VaultWestPillarX = 336f;
-    private const float VaultEastPillarX = 944f;
-    private const float VaultNorthPillarZ = 176f;
-    private const float VaultSouthPillarZ = 400f;
     private const float PillarHeightPadding = 2f;
-    private const float PenthouseVaultMinX = 768f;
-    private const float PenthouseVaultMaxZ = 512f;
-    private const float PenthouseGalleryMinX = 256f;
 
     private static readonly Color CornerPillarColor = new(62, 72, 92, 255);
     private static readonly Color GetawayPadBorderColor = new(74, 222, 128, 220);
@@ -54,15 +47,16 @@ public sealed class Architecture3DRenderer
         _wallUnitBox = library.LoadTexturedBox(WallTexturePath, 1f, 1f, 1f);
     }
 
-    public void Draw(IReadOnlyList<RectangleBounds> architecturalWalls, RectangleBounds? getawayZone, float elapsedSeconds, Vector2 playerPosition, Vector3 cameraPosition, bool isPenthouse = false)
+    public void Draw(IReadOnlyList<RectangleBounds> architecturalWalls, RectangleBounds? getawayZone, float elapsedSeconds, Vector2 playerPosition, Vector3 cameraPosition, LevelVisualProfile? profile = null)
     {
+        LevelVisualProfile activeProfile = profile ?? LevelVisualProfile.Bank;
         BlueprintGrid3DRenderer.Draw();
-        DrawFloorZones(isPenthouse);
+        DrawFloorZones(activeProfile);
         DrawGetawayPad(getawayZone, elapsedSeconds);
-        DrawWallsAndPillars(architecturalWalls, playerPosition, new Vector2(cameraPosition.X, cameraPosition.Z), isPenthouse);
+        DrawWallsAndPillars(architecturalWalls, playerPosition, new Vector2(cameraPosition.X, cameraPosition.Z), activeProfile.PillarPositions);
     }
 
-    private void DrawFloorZones(bool isPenthouse)
+    private void DrawFloorZones(LevelVisualProfile profile)
     {
         float tileStep = Viewport3DConfig.FloorTileSize;
         float halfTile = tileStep * 0.5f;
@@ -72,7 +66,7 @@ public sealed class Architecture3DRenderer
         {
             for (float x = 0f; x < Viewport3DConfig.MapWidth; x += tileStep)
             {
-                Model? slab = SelectFloorSlab(x + halfTile, z + halfTile, isPenthouse);
+                Model? slab = SelectFloorSlab(x + halfTile, z + halfTile, profile);
                 if (slab is Model tileModel)
                 {
                     Raylib.DrawModel(tileModel, new Vector3(x + halfTile, centerY, z + halfTile), 1f, Color.White);
@@ -81,19 +75,26 @@ public sealed class Architecture3DRenderer
         }
     }
 
-    private Model? SelectFloorSlab(float centerX, float centerZ, bool isPenthouse)
+    private Model? SelectFloorSlab(float centerX, float centerZ, LevelVisualProfile profile)
     {
-        if (isPenthouse)
+        if (ContainsPoint(profile.VaultFloorZone, centerX, centerZ))
         {
-            if (centerX >= PenthouseVaultMinX && centerZ <= PenthouseVaultMaxZ) return _steelSlab;
-            return centerX >= PenthouseGalleryMinX && centerZ <= PenthouseVaultMaxZ ? _slateSlab : _marbleSlab;
+            return _steelSlab;
         }
 
-        bool insideVault = centerX >= Viewport3DConfig.VaultZoneMin.X && centerX <= Viewport3DConfig.VaultZoneMax.X
-                        && centerZ >= Viewport3DConfig.VaultZoneMin.Y && centerZ <= Viewport3DConfig.VaultZoneMax.Y;
-        if (insideVault) return _steelSlab;
-        return centerZ < Viewport3DConfig.VaultZoneMin.Y || centerX > Viewport3DConfig.VaultZoneMax.X ? _slateSlab : _marbleSlab;
+        if (profile.SecondarySlateZone is RectangleBounds slateZone)
+        {
+            return ContainsPoint(slateZone, centerX, centerZ) ? _slateSlab : _marbleSlab;
+        }
+
+        return centerZ < profile.VaultFloorZone.Y || centerX > profile.VaultFloorZone.X + profile.VaultFloorZone.Width
+            ? _slateSlab
+            : _marbleSlab;
     }
+
+    private static bool ContainsPoint(RectangleBounds bounds, float x, float z) =>
+        x >= bounds.X && x <= bounds.X + bounds.Width &&
+        z >= bounds.Y && z <= bounds.Y + bounds.Height;
 
     private static void DrawGetawayPad(RectangleBounds? getawayZone, float timeSeconds)
     {
@@ -105,7 +106,7 @@ public sealed class Architecture3DRenderer
         Raylib.DrawCubeWires(center, zone.Width, GetawayPadWireHeight, zone.Height, GetawayPadBorderColor);
     }
 
-    private void DrawWallsAndPillars(IReadOnlyList<RectangleBounds> walls, Vector2 playerPos, Vector2 cameraPos, bool isPenthouse)
+    private void DrawWallsAndPillars(IReadOnlyList<RectangleBounds> walls, Vector2 playerPos, Vector2 cameraPos, IReadOnlyList<Vector2> pillarPositions)
     {
         foreach (RectangleBounds wall in walls)
         {
@@ -119,12 +120,9 @@ public sealed class Architecture3DRenderer
             DrawSegmentedWall(wall, height, isCutaway, isOccluding);
         }
 
-        if (!isPenthouse)
+        foreach (Vector2 pillarPos in pillarPositions)
         {
-            DrawCornerPillar(VaultWestPillarX, VaultNorthPillarZ);
-            DrawCornerPillar(VaultWestPillarX, VaultSouthPillarZ);
-            DrawCornerPillar(VaultEastPillarX, VaultNorthPillarZ);
-            DrawCornerPillar(VaultEastPillarX, VaultSouthPillarZ);
+            DrawCornerPillar(pillarPos.X, pillarPos.Y);
         }
     }
 
@@ -162,7 +160,11 @@ public sealed class Architecture3DRenderer
         Color capTint = isOccluding ? WithAlpha(Viewport3DConfig.WallCapColor, OccludedWallAlpha) : Viewport3DConfig.WallCapColor;
         Color wireTint = isOccluding ? WithAlpha(Viewport3DConfig.OutlineColor, OccludedOutlineAlpha) : Viewport3DConfig.OutlineColor;
 
-        if (isOccluding) Rlgl.DisableDepthMask();
+        if (isOccluding)
+        {
+            Rlgl.DisableDepthMask();
+        }
+
         if (_wallUnitBox is Model boxModel)
         {
             Raylib.DrawModelEx(boxModel, center, Vector3.UnitY, 0f, dimensions, wallTint);
@@ -175,7 +177,10 @@ public sealed class Architecture3DRenderer
         }
 
         Raylib.DrawCubeWires(center, dimensions.X, dimensions.Y, dimensions.Z, wireTint);
-        if (isOccluding) Rlgl.EnableDepthMask();
+        if (isOccluding)
+        {
+            Rlgl.EnableDepthMask();
+        }
     }
 
     private static Color WithAlpha(Color color, byte alpha) => new(color.R, color.G, color.B, alpha);

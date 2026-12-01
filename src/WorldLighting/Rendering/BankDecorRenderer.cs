@@ -47,7 +47,7 @@ public sealed class BankDecorRenderer
         _vanModel = library.LoadProp(VanModelPath, VanLength);
     }
 
-    public void Draw(GameContext context, bool isPenthouse = false)
+    public void Draw(GameContext context, LevelVisualProfile? profile = null)
     {
         Vector2 vanPos = context.Cutscene.ResolveVanPosition(VanPosition);
         float vanYaw = context.Cutscene.ResolveVanYaw(VanYawDegrees);
@@ -55,7 +55,7 @@ public sealed class BankDecorRenderer
 
         DrawVanParkingBay();
         DrawGetawayVanModel(vanPos, vanYaw, isDriving, context.ElapsedSeconds);
-        if (!isPenthouse)
+        if ((profile ?? LevelVisualProfile.Bank).ShowBankDecor)
         {
             DrawTellerStation(context.ElapsedSeconds);
             DrawSecurityCameras(context.ElapsedSeconds);

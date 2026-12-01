@@ -25,14 +25,15 @@ public sealed class Furniture3DRenderer
         LoadFurnitureSet(library, BankFurnitureLayout.PenthouseFurniture);
     }
 
-    public void Draw(bool isPenthouse = false)
+    public void Draw(LevelVisualProfile? profile = null)
     {
         if (_library is null)
         {
             return;
         }
 
-        foreach (FurnitureSpec spec in BankFurnitureLayout.GetLayoutForLevel(isPenthouse))
+        IReadOnlyList<FurnitureSpec> furniture = (profile ?? LevelVisualProfile.Bank).Furniture;
+        foreach (FurnitureSpec spec in furniture)
         {
             DrawFurniturePiece(spec);
         }

@@ -14,7 +14,6 @@ namespace ShadowHeist.WorldLighting;
 public sealed class WorldLightingModule : IGameSystem, IDisposable
 {
     private const string Level1MapPath = "assets/maps/level1_city_bank.json";
-    private const string PenthouseMarker = "penthouse";
     private const string AllPowerGroupId = "all";
     private const string KeypadInteractableType = "KeypadTerminal";
     private const float AimDistanceEpsilonSquared = 0.001f;
@@ -31,12 +30,12 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
     private readonly List<LaserTripwire> _lasers = new();
     private readonly List<BrokenGlassTile> _glassHazards = new();
     private readonly List<Vector2> _keypadPositions = new();
+    private LevelVisualProfile _levelProfile = LevelVisualProfile.Bank;
     private IReadOnlyList<Vector2> _visionConeVertices = Array.Empty<Vector2>();
     private IReadOnlyList<RectangleBounds>? _visionBlockingWalls;
     private LevelMapData? _currentMap;
     private float _currentAimDegrees;
     private bool _modelsLoaded;
-    private bool _isPenthouseLevel;
 
     public LevelMapData? CurrentMap => _currentMap;
     public IReadOnlyList<LaserTripwire> Lasers => _lasers;
@@ -50,10 +49,11 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
     public void Init(GameContext context)
     {
         string mapPath = File.Exists(context.SelectedMapPath) ? context.SelectedMapPath : Level1MapPath;
-        _isPenthouseLevel = mapPath.Contains(PenthouseMarker, StringComparison.OrdinalIgnoreCase);
         _currentMap = MapLoader.LoadFromFile(mapPath, context);
+        _levelProfile = LevelVisualProfile.Resolve(mapPath, _currentMap);
         _visionBlockingWalls = BuildWallsExcludingWaistHighObstacles(context);
         _shadowLighting.Reset();
+        _shadowLighting.ConfigureLevel(_levelProfile.VaultShadowZone, _levelProfile.WarmLampPositions);
         EnsureModelsLoaded(context);
         PopulateLevelHazardsAndKeypads();
         _audioManager.Initialize(context);
@@ -91,17 +91,17 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
     {
         IReadOnlyList<RectangleBounds> architecturalWalls = _currentMap?.Walls ?? context.Walls;
         ExteriorStreet3DRenderer.Draw(context.ElapsedSeconds, context.IsAlarmTriggered);
-        _architecture.Draw(architecturalWalls, _currentMap?.GetawayZone, context.ElapsedSeconds, context.PlayerPosition, context.Camera.Camera.Position, _isPenthouseLevel);
-        _shadowMoodRenderer.Draw(_shadowLighting, architecturalWalls, _keypadPositions, context.ElapsedSeconds, _isPenthouseLevel);
-        _furniture.Draw(_isPenthouseLevel);
-        _decor.Draw(context, _isPenthouseLevel);
+        _architecture.Draw(architecturalWalls, _currentMap?.GetawayZone, context.ElapsedSeconds, context.PlayerPosition, context.Camera.Camera.Position, _levelProfile);
+        _shadowMoodRenderer.Draw(_shadowLighting, architecturalWalls, _keypadPositions, context.ElapsedSeconds, _levelProfile);
+        _furniture.Draw(_levelProfile);
+        _decor.Draw(context, _levelProfile);
         _glassRenderer.Draw(_glassHazards, context.ElapsedSeconds);
         if (context.AreLobbyLightsPowered && _shadowLighting.IsMainPowerOnline)
         {
-            VisionCone3DRenderer.DrawWarmLampGlows(_isPenthouseLevel);
+            VisionCone3DRenderer.DrawWarmLampGlows(_levelProfile);
         }
 
-        AmbientAtmosphere3DRenderer.Draw(context.ElapsedSeconds, context.AreLobbyLightsPowered);
+        AmbientAtmosphere3DRenderer.Draw(context.ElapsedSeconds, context.AreLobbyLightsPowered, _levelProfile);
         if (context.StateManager.CurrentState == GameFlowState.Playing && !context.Cutscene.IsActive)
         {
             VisionCone3DRenderer.DrawPlayerVisionCone(_visionConeVertices);
@@ -114,7 +114,7 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
     {
         if (context.StateManager.CurrentState is GameFlowState.Playing or GameFlowState.Paused)
         {
-            _bloomProcessor.DrawBloomOverlay(context, _lasers, _keypadPositions, _isPenthouseLevel);
+            _bloomProcessor.DrawBloomOverlay(context, _lasers, _keypadPositions, _levelProfile);
         }
     }
 
@@ -139,7 +139,11 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
 
     private void EnsureModelsLoaded(GameContext context)
     {
-        if (_modelsLoaded || !Raylib.IsWindowReady()) return;
+        if (_modelsLoaded || !Raylib.IsWindowReady())
+        {
+            return;
+        }
+
         context.Models.EnsureLoaded();
         _architecture.Load(context.Models);
         _furniture.Load(context.Models);
@@ -151,17 +155,23 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
     {
         _lasers.Clear();
         if (_currentMap?.Lasers is not null)
+        {
             _lasers.AddRange(_currentMap.Lasers.Select(s => new LaserTripwire(s.Id, s.Origin, s.Direction)));
+        }
 
         _glassHazards.Clear();
         if (_currentMap?.GlassHazards is not null)
+        {
             _glassHazards.AddRange(_currentMap.GlassHazards.Select(s => new BrokenGlassTile(s.Id, s.Bounds)));
+        }
 
         _keypadPositions.Clear();
         if (_currentMap?.Interactables is not null)
+        {
             _keypadPositions.AddRange(_currentMap.Interactables
                 .Where(i => string.Equals(i.Type, KeypadInteractableType, StringComparison.OrdinalIgnoreCase))
                 .Select(i => new Vector2(i.X, i.Y)));
+        }
     }
 
     private void UpdateAimAngle(Vector2 playerPosition, Vector2 aimWorldPosition, float fallbackDegrees)
@@ -183,7 +193,11 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
 
     private IReadOnlyList<RectangleBounds> BuildWallsExcludingWaistHighObstacles(GameContext context)
     {
-        if (_currentMap?.Obstacles is not { Count: > 0 } obstacles) return context.Walls;
+        if (_currentMap?.Obstacles is not { Count: > 0 } obstacles)
+        {
+            return context.Walls;
+        }
+
         var obstacleSet = obstacles.Select(obstacle => obstacle.ToBounds()).ToHashSet();
         return context.Walls.Where(wall => !obstacleSet.Contains(wall)).ToList();
     }

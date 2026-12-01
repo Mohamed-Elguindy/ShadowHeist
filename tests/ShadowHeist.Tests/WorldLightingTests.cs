@@ -534,5 +534,28 @@ public sealed class WorldLightingTests
         Assert.Equal(2, module.Lasers.Count);
         Assert.Equal(2, module.GlassHazards.Count);
         Assert.NotEmpty(module.PlayerVisionCone);
+
+        float vaultDarkness = module.ShadowLighting.GetZoneDarkness(new Vector2(1054f, 200f));
+        float lampDarkness = module.ShadowLighting.GetZoneDarkness(new Vector2(1118f, 561f));
+        Assert.True(vaultDarkness > ShadowLightingController.DefaultPoweredDarkness);
+        Assert.True(lampDarkness < ShadowLightingController.DefaultPoweredDarkness);
+    }
+
+    [Fact]
+    public void AudioManager_WhenReinitializedAfterDisposeOrMultipleTimes_HandlesSubscriptionsSafely()
+    {
+        using var context = new GameContext();
+        using var audioManager = new AudioManager();
+
+        audioManager.Initialize(context);
+        audioManager.Initialize(context);
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(100f, 100f), 120f, "PlayerFootstep:Walk"));
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(100f, 100f), 220f, "BrokenGlass:glass_1"));
+
+        audioManager.Dispose();
+        audioManager.Initialize(context);
+        context.EventBus.Publish(new AlarmTriggeredEvent(new Vector2(200f, 200f), "LaserTripwire:test"));
+
+        Assert.False(audioManager.IsInitialized);
     }
 }

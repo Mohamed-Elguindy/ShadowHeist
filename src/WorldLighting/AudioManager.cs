@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+using System.Text;
 using Raylib_cs;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
@@ -15,7 +15,6 @@ public sealed class AudioManager : IDisposable
     private const int BitsPerByte = 8;
     private const short ChannelCount = 1;
     private const int BytesPerSample = BitsPerSample / BitsPerByte;
-    private const int WavHeaderBytes = 44;
     private const int WavRiffChunkBaseSize = 36;
     private const int FmtSubchunkSize = 16;
     private const short PcmAudioFormat = 1;
@@ -29,15 +28,18 @@ public sealed class AudioManager : IDisposable
     private const float GlassCueDurationSeconds = 0.14f;
     private const float AlarmCueDurationSeconds = 0.28f;
     private const float PowerCueDurationSeconds = 0.18f;
-    private const float NoisePlaybackCooldownSeconds = 0.22f;
+    private const float FootstepCooldownSeconds = 0.22f;
+    private const float GlassCrunchCooldownSeconds = 0.18f;
     private const string BrokenGlassPrefix = "BrokenGlass:";
 
     private Sound? _footstepSound;
     private Sound? _glassCrunchSound;
     private Sound? _alarmSound;
     private Sound? _powerSwitchSound;
-    private float _lastNoisePlayedTime = -1f;
+    private float _lastFootstepPlayedTime = -1f;
+    private float _lastGlassPlayedTime = -1f;
     private bool _ownsAudioDevice;
+    private bool _subscriptionProbeSeen;
     private bool _isDisposed;
 
     public bool IsInitialized { get; private set; }
@@ -45,29 +47,15 @@ public sealed class AudioManager : IDisposable
     public void Initialize(GameContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        _lastNoisePlayedTime = -1f;
-
-        if (!IsInitialized && Raylib.IsWindowReady())
+        if (_isDisposed)
         {
-            if (!Raylib.IsAudioDeviceReady())
-            {
-                Raylib.InitAudioDevice();
-                _ownsAudioDevice = Raylib.IsAudioDeviceReady();
-            }
-
-            if (Raylib.IsAudioDeviceReady())
-            {
-                _footstepSound = CreateToneSound(NoiseCueFrequencyHz, ShortCueDurationSeconds);
-                _glassCrunchSound = CreateToneSound(GlassCueFrequencyHz, GlassCueDurationSeconds);
-                _alarmSound = CreateToneSound(AlarmCueFrequencyHz, AlarmCueDurationSeconds);
-                _powerSwitchSound = CreateToneSound(PowerCueFrequencyHz, PowerCueDurationSeconds);
-                IsInitialized = true;
-            }
+            return;
         }
 
-        context.EventBus.Subscribe<NoiseEmittedEvent>(evt => OnNoiseEmitted(evt, context.ElapsedSeconds));
-        context.EventBus.Subscribe<AlarmTriggeredEvent>(_ => PlaySoundIfLoaded(_alarmSound));
-        context.EventBus.Subscribe<PowerStateChangedEvent>(_ => PlaySoundIfLoaded(_powerSwitchSound));
+        _lastFootstepPlayedTime = -1f;
+        _lastGlassPlayedTime = -1f;
+        EnsureAudioLoaded();
+        SubscribeIfNeeded(context);
     }
 
     public void Dispose()
@@ -82,7 +70,6 @@ public sealed class AudioManager : IDisposable
         UnloadSoundIfLoaded(ref _glassCrunchSound);
         UnloadSoundIfLoaded(ref _alarmSound);
         UnloadSoundIfLoaded(ref _powerSwitchSound);
-
         if (_ownsAudioDevice && Raylib.IsAudioDeviceReady())
         {
             Raylib.CloseAudioDevice();
@@ -92,23 +79,68 @@ public sealed class AudioManager : IDisposable
         IsInitialized = false;
     }
 
-    private void OnNoiseEmitted(NoiseEmittedEvent evt, float elapsedSeconds)
+    private void EnsureAudioLoaded()
     {
-        if (elapsedSeconds - _lastNoisePlayedTime < NoisePlaybackCooldownSeconds)
+        if (IsInitialized || !Raylib.IsWindowReady())
         {
             return;
         }
 
-        _lastNoisePlayedTime = elapsedSeconds;
-        Sound? cue = evt.SourceName.StartsWith(BrokenGlassPrefix, StringComparison.Ordinal)
-            ? _glassCrunchSound
-            : _footstepSound;
-        PlaySoundIfLoaded(cue);
+        if (!Raylib.IsAudioDeviceReady())
+        {
+            Raylib.InitAudioDevice();
+            _ownsAudioDevice = Raylib.IsAudioDeviceReady();
+        }
+
+        if (!Raylib.IsAudioDeviceReady())
+        {
+            return;
+        }
+
+        _footstepSound = CreateToneSound(NoiseCueFrequencyHz, ShortCueDurationSeconds);
+        _glassCrunchSound = CreateToneSound(GlassCueFrequencyHz, GlassCueDurationSeconds);
+        _alarmSound = CreateToneSound(AlarmCueFrequencyHz, AlarmCueDurationSeconds);
+        _powerSwitchSound = CreateToneSound(PowerCueFrequencyHz, PowerCueDurationSeconds);
+        IsInitialized = true;
     }
 
-    private static void PlaySoundIfLoaded(Sound? sound)
+    private void SubscribeIfNeeded(GameContext context)
     {
-        if (sound is Sound loaded && Raylib.IsAudioDeviceReady())
+        _subscriptionProbeSeen = false;
+        context.EventBus.Publish(new AudioSubscriptionProbe());
+        if (_subscriptionProbeSeen)
+        {
+            return;
+        }
+
+        context.EventBus.Subscribe<AudioSubscriptionProbe>(_ => _subscriptionProbeSeen = true);
+        context.EventBus.Subscribe<NoiseEmittedEvent>(evt => OnNoiseEmitted(evt, context.ElapsedSeconds));
+        context.EventBus.Subscribe<AlarmTriggeredEvent>(_ => PlaySoundIfActive(_alarmSound));
+        context.EventBus.Subscribe<PowerStateChangedEvent>(_ => PlaySoundIfActive(_powerSwitchSound));
+    }
+
+    private void OnNoiseEmitted(NoiseEmittedEvent evt, float elapsedSeconds)
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        bool isBrokenGlass = evt.SourceName.StartsWith(BrokenGlassPrefix, StringComparison.Ordinal);
+        ref float lastTime = ref (isBrokenGlass ? ref _lastGlassPlayedTime : ref _lastFootstepPlayedTime);
+        float cooldown = isBrokenGlass ? GlassCrunchCooldownSeconds : FootstepCooldownSeconds;
+        if (elapsedSeconds - lastTime < cooldown)
+        {
+            return;
+        }
+
+        lastTime = elapsedSeconds;
+        PlaySoundIfActive(isBrokenGlass ? _glassCrunchSound : _footstepSound);
+    }
+
+    private void PlaySoundIfActive(Sound? sound)
+    {
+        if (!_isDisposed && sound is Sound loaded && Raylib.IsAudioDeviceReady())
         {
             Raylib.PlaySound(loaded);
         }
@@ -126,8 +158,7 @@ public sealed class AudioManager : IDisposable
 
     private static Sound CreateToneSound(float frequencyHz, float durationSeconds)
     {
-        byte[] wavBytes = BuildSineWavBytes(frequencyHz, durationSeconds);
-        Wave wave = Raylib.LoadWaveFromMemory(".wav", wavBytes);
+        Wave wave = Raylib.LoadWaveFromMemory(".wav", BuildSineWavBytes(frequencyHz, durationSeconds));
         Sound sound = Raylib.LoadSoundFromWave(wave);
         Raylib.UnloadWave(wave);
         return sound;
@@ -137,38 +168,31 @@ public sealed class AudioManager : IDisposable
     {
         int sampleCount = Math.Max(1, (int)(SampleRateHz * durationSeconds));
         int dataBytes = sampleCount * BytesPerSample;
-        var buffer = new byte[WavHeaderBytes + dataBytes];
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.ASCII);
 
-        WriteAscii(buffer, 0, "RIFF");
-        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(4, 4), WavRiffChunkBaseSize + dataBytes);
-        WriteAscii(buffer, 8, "WAVE");
-        WriteAscii(buffer, 12, "fmt ");
-        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(16, 4), FmtSubchunkSize);
-        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(20, 2), PcmAudioFormat);
-        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(22, 2), ChannelCount);
-        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(24, 4), SampleRateHz);
-        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(28, 4), SampleRateHz * ChannelCount * BytesPerSample);
-        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(32, 2), (short)(ChannelCount * BytesPerSample));
-        BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(34, 2), BitsPerSample);
-        WriteAscii(buffer, 36, "data");
-        BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(40, 4), dataBytes);
+        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+        writer.Write(WavRiffChunkBaseSize + dataBytes);
+        writer.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+        writer.Write(FmtSubchunkSize);
+        writer.Write(PcmAudioFormat);
+        writer.Write(ChannelCount);
+        writer.Write(SampleRateHz);
+        writer.Write(SampleRateHz * ChannelCount * BytesPerSample);
+        writer.Write((short)(ChannelCount * BytesPerSample));
+        writer.Write(BitsPerSample);
+        writer.Write(Encoding.ASCII.GetBytes("data"));
+        writer.Write(dataBytes);
 
         for (int i = 0; i < sampleCount; i++)
         {
             float t = (float)i / SampleRateHz;
             float envelope = 1f - ((float)i / sampleCount);
-            short sample = (short)(MathF.Sin(TwoPi * frequencyHz * t) * envelope * MaxPcmAmplitude);
-            BinaryPrimitives.WriteInt16LittleEndian(buffer.AsSpan(WavHeaderBytes + (i * BytesPerSample), BytesPerSample), sample);
+            writer.Write((short)(MathF.Sin(TwoPi * frequencyHz * t) * envelope * MaxPcmAmplitude));
         }
 
-        return buffer;
+        return stream.ToArray();
     }
 
-    private static void WriteAscii(byte[] buffer, int offset, string text)
-    {
-        for (int i = 0; i < text.Length; i++)
-        {
-            buffer[offset + i] = (byte)text[i];
-        }
-    }
+    private readonly struct AudioSubscriptionProbe { }
 }

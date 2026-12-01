@@ -17,9 +17,6 @@ public static class BankFurnitureLayout
     public static IReadOnlyList<FurnitureSpec> LobbyFurniture { get; } = BuildLobbyFurniture();
     public static IReadOnlyList<FurnitureSpec> PenthouseFurniture { get; } = BuildPenthouseFurniture();
 
-    public static IReadOnlyList<FurnitureSpec> GetLayoutForLevel(bool isPenthouse) =>
-        isPenthouse ? PenthouseFurniture : LobbyFurniture;
-
     private static IReadOnlyList<FurnitureSpec> BuildLobbyFurniture()
     {
         var furniture = new List<FurnitureSpec>();

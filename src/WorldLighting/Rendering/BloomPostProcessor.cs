@@ -1,12 +1,11 @@
 using System.Numerics;
 using Raylib_cs;
 using ShadowHeist.Core;
-using ShadowHeist.Core.Rendering3D;
 
 namespace ShadowHeist.WorldLighting.Rendering;
 
 /// <summary>
-/// Renders additive GLSL bloom.fs light halos over lamps, keypads, and lasers and disposes GPU resources before CloseWindow().
+/// Renders emissive halos into a fullscreen buffer processed through assets/shaders/bloom.fs and disposes GPU resources before CloseWindow().
 /// </summary>
 public sealed class BloomPostProcessor : IDisposable
 {
@@ -23,14 +22,18 @@ public sealed class BloomPostProcessor : IDisposable
     private const float MinBeamDistanceSquared = 1f;
     private const int LaserMidpointSamples = 3;
 
-    private static readonly Color WarmLampBloomColor = new(255, 220, 140, 42);
-    private static readonly Color KeypadNormalBloomColor = new(74, 222, 128, 48);
-    private static readonly Color KeypadAlarmBloomColor = new(244, 63, 94, 58);
-    private static readonly Color LaserBloomColor = new(244, 63, 94, 46);
+    private static readonly Color WarmLampBloomColor = new(255, 220, 140, 46);
+    private static readonly Color KeypadNormalBloomColor = new(74, 222, 128, 52);
+    private static readonly Color KeypadAlarmBloomColor = new(244, 63, 94, 64);
+    private static readonly Color LaserBloomColor = new(244, 63, 94, 52);
 
     private Shader _bloomShader;
+    private RenderTexture2D _emissiveTarget;
     private Texture2D _glowTexture;
+    private int _targetWidth;
+    private int _targetHeight;
     private bool _isLoaded;
+    private bool _initAttempted;
     private bool _isDisposed;
 
     public bool IsActive => _isLoaded && !_isDisposed;
@@ -39,7 +42,7 @@ public sealed class BloomPostProcessor : IDisposable
         GameContext context,
         IReadOnlyList<LaserTripwire> lasers,
         IReadOnlyList<Vector2> keypadPositions,
-        bool isPenthouse)
+        LevelVisualProfile profile)
     {
         if (_isDisposed || !Raylib.IsWindowReady())
         {
@@ -53,17 +56,24 @@ public sealed class BloomPostProcessor : IDisposable
         }
 
         Camera3D camera = context.Camera.Camera;
-        Raylib.BeginBlendMode(BlendMode.Additive);
-        Raylib.BeginShaderMode(_bloomShader);
+        Raylib.BeginTextureMode(_emissiveTarget);
+        Raylib.ClearBackground(Color.Blank);
 
         if (context.AreLobbyLightsPowered)
         {
-            DrawLampHalos(camera, isPenthouse);
+            DrawPointHalos(camera, profile.WarmLampPositions, LampElevationY, LampHaloSize, WarmLampBloomColor);
         }
 
-        DrawKeypadHalos(camera, keypadPositions, context.IsAlarmTriggered);
+        Color keypadColor = context.IsAlarmTriggered ? KeypadAlarmBloomColor : KeypadNormalBloomColor;
+        DrawPointHalos(camera, keypadPositions, KeypadElevationY, KeypadHaloSize, keypadColor);
         DrawLaserHalos(camera, lasers);
+        Raylib.EndTextureMode();
 
+        var sourceRect = new Rectangle(0f, 0f, _emissiveTarget.Texture.Width, -_emissiveTarget.Texture.Height);
+        var destRect = new Rectangle(0f, 0f, _targetWidth, _targetHeight);
+        Raylib.BeginBlendMode(BlendMode.Additive);
+        Raylib.BeginShaderMode(_bloomShader);
+        Raylib.DrawTexturePro(_emissiveTarget.Texture, sourceRect, destRect, Vector2.Zero, 0f, Color.White);
         Raylib.EndShaderMode();
         Raylib.EndBlendMode();
     }
@@ -76,37 +86,23 @@ public sealed class BloomPostProcessor : IDisposable
         }
 
         _isDisposed = true;
-        if (!_isLoaded || !Raylib.IsWindowReady())
+        if (!Raylib.IsWindowReady())
         {
+            _isLoaded = false;
             return;
         }
 
-        Raylib.UnloadTexture(_glowTexture);
-        Raylib.UnloadShader(_bloomShader);
-        _isLoaded = false;
+        UnloadResources();
     }
 
-    private void DrawLampHalos(Camera3D camera, bool isPenthouse)
+    private void DrawPointHalos(Camera3D camera, IReadOnlyList<Vector2> positions, float elevationY, float haloSize, Color tint)
     {
-        foreach (FurnitureSpec spec in BankFurnitureLayout.GetLayoutForLevel(isPenthouse))
+        foreach (Vector2 pos in positions)
         {
-            if (!spec.EmitsWarmGlow)
+            if (TryProjectInFrontOfCamera(new Vector3(pos.X, elevationY, pos.Y), camera, out Vector2 screenPos))
             {
-                continue;
+                DrawGlowSprite(screenPos, haloSize, tint);
             }
-
-            Vector2 screenPos = Raylib.GetWorldToScreen(new Vector3(spec.Position.X, LampElevationY, spec.Position.Y), camera);
-            DrawGlowSprite(screenPos, LampHaloSize, WarmLampBloomColor);
-        }
-    }
-
-    private void DrawKeypadHalos(Camera3D camera, IReadOnlyList<Vector2> keypadPositions, bool isAlarm)
-    {
-        Color glowColor = isAlarm ? KeypadAlarmBloomColor : KeypadNormalBloomColor;
-        foreach (Vector2 pos in keypadPositions)
-        {
-            Vector2 screenPos = Raylib.GetWorldToScreen(new Vector3(pos.X, KeypadElevationY, pos.Y), camera);
-            DrawGlowSprite(screenPos, KeypadHaloSize, glowColor);
         }
     }
 
@@ -121,10 +117,11 @@ public sealed class BloomPostProcessor : IDisposable
 
             for (int i = 0; i <= LaserMidpointSamples; i++)
             {
-                float t = (float)i / LaserMidpointSamples;
-                Vector2 sample2D = Vector2.Lerp(laser.Origin, laser.BeamEnd, t);
-                Vector2 screenPos = Raylib.GetWorldToScreen(new Vector3(sample2D.X, LaserElevationY, sample2D.Y), camera);
-                DrawGlowSprite(screenPos, LaserHaloSize, LaserBloomColor);
+                Vector2 sample2D = Vector2.Lerp(laser.Origin, laser.BeamEnd, (float)i / LaserMidpointSamples);
+                if (TryProjectInFrontOfCamera(new Vector3(sample2D.X, LaserElevationY, sample2D.Y), camera, out Vector2 screenPos))
+                {
+                    DrawGlowSprite(screenPos, LaserHaloSize, LaserBloomColor);
+                }
             }
         }
     }
@@ -136,17 +133,59 @@ public sealed class BloomPostProcessor : IDisposable
         Raylib.DrawTexturePro(_glowTexture, source, dest, Vector2.Zero, 0f, tint);
     }
 
+    private static bool TryProjectInFrontOfCamera(Vector3 worldPos, Camera3D camera, out Vector2 screenPos)
+    {
+        Vector3 forward = camera.Target - camera.Position;
+        if (Vector3.Dot(worldPos - camera.Position, forward) <= 0f)
+        {
+            screenPos = default;
+            return false;
+        }
+
+        screenPos = Raylib.GetWorldToScreen(worldPos, camera);
+        return true;
+    }
+
     private void EnsureInitialized()
     {
-        if (_isLoaded || !File.Exists(BloomShaderPath))
+        int width = Math.Max(1, Raylib.GetScreenWidth());
+        int height = Math.Max(1, Raylib.GetScreenHeight());
+        if (_isLoaded)
         {
+            if (width != _targetWidth || height != _targetHeight)
+            {
+                Raylib.UnloadRenderTexture(_emissiveTarget);
+                _emissiveTarget = Raylib.LoadRenderTexture(width, height);
+                _targetWidth = width;
+                _targetHeight = height;
+            }
             return;
         }
 
+        if (_initAttempted || !File.Exists(BloomShaderPath)) return;
+        _initAttempted = true;
         _bloomShader = Raylib.LoadShader(null, BloomShaderPath);
+        if (_bloomShader.Id == 0) return;
+
+        _emissiveTarget = Raylib.LoadRenderTexture(width, height);
         Image radialImage = Raylib.GenImageGradientRadial(GlowTextureSize, GlowTextureSize, GlowRadialDensity, Color.White, Color.Blank);
         _glowTexture = Raylib.LoadTextureFromImage(radialImage);
         Raylib.UnloadImage(radialImage);
-        _isLoaded = _bloomShader.Id > 0 && _glowTexture.Id > 0;
+
+        _targetWidth = width;
+        _targetHeight = height;
+        _isLoaded = _emissiveTarget.Id > 0 && _glowTexture.Id > 0;
+        if (!_isLoaded) UnloadResources();
+    }
+
+    private void UnloadResources()
+    {
+        if (_glowTexture.Id > 0) Raylib.UnloadTexture(_glowTexture);
+        if (_emissiveTarget.Id > 0) Raylib.UnloadRenderTexture(_emissiveTarget);
+        if (_bloomShader.Id > 0) Raylib.UnloadShader(_bloomShader);
+        _glowTexture = default;
+        _emissiveTarget = default;
+        _bloomShader = default;
+        _isLoaded = false;
     }
 }

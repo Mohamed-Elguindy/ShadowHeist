@@ -28,19 +28,14 @@ public static class VisionCone3DRenderer
     private static readonly Color PlayerConeFillColor = new(56, 225, 255, 36);
     private static readonly Color PlayerConeEdgeColor = new(110, 235, 255, 115);
 
-    public static void DrawWarmLampGlows(bool isPenthouse = false)
+    public static void DrawWarmLampGlows(LevelVisualProfile? profile = null)
     {
-        foreach (FurnitureSpec spec in BankFurnitureLayout.GetLayoutForLevel(isPenthouse))
+        foreach (Vector2 lampPosition in (profile ?? LevelVisualProfile.Bank).WarmLampPositions)
         {
-            if (!spec.EmitsWarmGlow)
-            {
-                continue;
-            }
-
-            var center = new Vector3(spec.Position.X, LampPoolElevationY, spec.Position.Y);
+            var center = new Vector3(lampPosition.X, LampPoolElevationY, lampPosition.Y);
             Raylib.DrawCylinder(center, OuterPoolRadius, OuterPoolRadius, OuterPoolHeight, OuterPoolSlices, OuterLampPoolColor);
             Raylib.DrawCylinder(center, InnerPoolRadius, InnerPoolRadius, InnerPoolHeight, InnerPoolSlices, InnerLampPoolColor);
-            Raylib.DrawSphere(new Vector3(spec.Position.X, LampBulbElevationY, spec.Position.Y), LampBulbRadius, LampBulbGlowColor);
+            Raylib.DrawSphere(new Vector3(lampPosition.X, LampBulbElevationY, lampPosition.Y), LampBulbRadius, LampBulbGlowColor);
         }
     }
 
