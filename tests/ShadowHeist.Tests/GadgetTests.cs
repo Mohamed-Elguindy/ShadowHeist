@@ -5,6 +5,7 @@ using ShadowHeist.Core.Interfaces;
 using ShadowHeist.HeistWorld.UI;
 using ShadowHeist.PlayerSystem;
 using ShadowHeist.PlayerSystem.Gadgets;
+using ShadowHeist.WorldLighting;
 using Xunit;
 
 namespace ShadowHeist.Tests;
@@ -48,27 +49,32 @@ public sealed class GadgetTests
     }
 
     [Fact]
-    public void EmpGadget_TryUse_CutsPowerAndRestoresWhenTimerExpires()
+    public void EmpGadget_TryUse_PublishesLocalizedEmpEvent_WithoutGlobalBlackout()
     {
         using var context = new GameContext();
         context.InitializeAll();
-        var emp = new EmpGadget(initialCharges: 2, disableDurationSeconds: 6f);
-        context.EventBus.Subscribe<PowerStateChangedEvent>(emp.ObserveExternalPowerEvent);
+        EmpDetonatedEvent? capturedEmp = null;
+        context.EventBus.Subscribe<EmpDetonatedEvent>(evt => capturedEmp = evt);
+
+        var emp = new EmpGadget(initialCharges: 2, empRadius: 220f, disableDurationSeconds: 6f);
 
         Assert.True(emp.TryUse(Vector2.Zero, new Vector2(150f, 0f), context.EventBus));
         Assert.False(emp.TryUse(Vector2.Zero, Vector2.Zero, context.EventBus));
         Assert.Equal(1, emp.RemainingCharges);
         Assert.Equal(150f, emp.LastLandingPoint.X, FloatTolerance);
-        Assert.False(context.AreLobbyLightsPowered);
-        Assert.True(emp.IsActivePulse);
-
-        emp.Update(3.0f, context.EventBus);
-        Assert.True(emp.IsActivePulse);
-        Assert.False(context.AreLobbyLightsPowered);
-
-        emp.Update(3.5f, context.EventBus);
-        Assert.False(emp.IsActivePulse);
         Assert.True(context.AreLobbyLightsPowered);
+        Assert.True(emp.IsActivePulse);
+
+        Assert.NotNull(capturedEmp);
+        Assert.Equal(emp.LastLandingPoint, capturedEmp!.Value.Origin);
+        Assert.Equal(220f, capturedEmp.Value.Radius, FloatTolerance);
+        Assert.Equal(6f, capturedEmp.Value.DurationSeconds, FloatTolerance);
+
+        emp.Update(3.0f);
+        Assert.True(emp.IsActivePulse);
+
+        emp.Update(3.5f);
+        Assert.False(emp.IsActivePulse);
     }
 
     [Fact]
@@ -86,51 +92,99 @@ public sealed class GadgetTests
     }
 
     [Fact]
-    public void EmpGadget_PreservesPriorFuseBoxAndLaserSwitchOffStatesAfterExpiry()
+    public void LaserTripwire_EmpDisablesOnlyLasersInRadius_AndPreservesManualSwitchOff()
     {
-        var eventBus = new GameEventBus();
-        var emp = new EmpGadget(initialCharges: 1, disableDurationSeconds: 4f);
-        var powerLog = new List<PowerStateChangedEvent>();
-        eventBus.Subscribe<PowerStateChangedEvent>(evt =>
+        using var context = new GameContext();
+        context.Walls.Add(new RectangleBounds(0f, 600f, 1280f, 32f));
+
+        var nearLaser = new LaserTripwire("laser_near", new Vector2(200f, 100f), Vector2.UnitY);
+        var switchedOffLaser = new LaserTripwire("laser_switched_off", new Vector2(250f, 100f), Vector2.UnitY)
         {
-            emp.ObserveExternalPowerEvent(evt);
-            powerLog.Add(evt);
-        });
+            IsPowered = false
+        };
+        var farLaser = new LaserTripwire("laser_far", new Vector2(900f, 100f), Vector2.UnitY);
 
-        eventBus.Publish(new PowerStateChangedEvent("lobby_lights", IsPowered: false));
-        eventBus.Publish(new PowerStateChangedEvent("laser_hall", IsPowered: false));
+        nearLaser.Update(context);
+        switchedOffLaser.Update(context);
+        farLaser.Update(context);
 
-        Assert.True(emp.TryUse(Vector2.Zero, Vector2.Zero, eventBus));
-        emp.Update(4.5f, eventBus);
+        var empOrigin = new Vector2(210f, 150f);
+        const float empRadius = 220f;
+        const float empDuration = 4f;
 
-        Assert.False(powerLog.Last(e => e.TargetGroupId == "lobby_lights").IsPowered);
-        Assert.False(powerLog.Last(e => e.TargetGroupId == "laser_hall").IsPowered);
+        Assert.True(nearLaser.TryApplyEmp(empOrigin, empRadius, empDuration));
+        Assert.True(switchedOffLaser.TryApplyEmp(empOrigin, empRadius, empDuration));
+        Assert.False(farLaser.TryApplyEmp(empOrigin, empRadius, empDuration));
+
+        Assert.False(nearLaser.IsActive);
+        Assert.False(switchedOffLaser.IsActive);
+        Assert.True(farLaser.IsActive);
+
+        nearLaser.UpdateEmpTimer(4.5f);
+        switchedOffLaser.UpdateEmpTimer(4.5f);
+
+        Assert.True(nearLaser.IsActive);
+        Assert.False(switchedOffLaser.IsActive);
     }
 
     [Fact]
-    public void PlayerSystemModule_UseGadgetInput_TriggersActiveCoinAndEmpHeadless()
+    public void PlayerGadgetLoadout_HandleInput_SwitchesSlotsViaSwitchCommand()
     {
-        using var context = new GameContext { PlayerPosition = new Vector2(100f, 100f) };
+        var loadout = new PlayerGadgetLoadout();
+        Assert.Same(loadout.Coin, loadout.ActiveGadget);
+
+        loadout.HandleInput(GadgetSlotCommand.SelectSecondary);
+        Assert.Same(loadout.Emp, loadout.ActiveGadget);
+
+        loadout.HandleInput(GadgetSlotCommand.SelectPrimary);
+        Assert.Same(loadout.Coin, loadout.ActiveGadget);
+
+        loadout.HandleInput(GadgetSlotCommand.CycleNext);
+        Assert.Same(loadout.Emp, loadout.ActiveGadget);
+
+        loadout.HandleInput(GadgetSlotCommand.None);
+        Assert.Same(loadout.Emp, loadout.ActiveGadget);
+    }
+
+    [Fact]
+    public void PlayerSystemModule_GadgetInputViaProvider_SwitchesAndDisablesNearbyWorldLaser()
+    {
+        using var context = new GameContext { PlayerPosition = new Vector2(200f, 450f) };
+        var worldModule = new WorldLightingModule();
         var stubInput = new MutableStubInputProvider();
-        using var module = new PlayerSystemModule(stubInput);
-        context.RegisterSystem(module);
+        using var playerModule = new PlayerSystemModule(stubInput);
+        context.RegisterSystem(worldModule);
+        context.RegisterSystem(playerModule);
         context.InitializeAll();
+
+        context.PlayerPosition = new Vector2(200f, 450f);
+        LaserTripwire hallLaser = Assert.Single(worldModule.Lasers);
+        Assert.True(hallLaser.IsActive);
 
         stubInput.NextCommand = new PlayerInputCommand(
             MoveDirection: Vector2.Zero,
-            AimWorldPosition: new Vector2(200f, 100f),
+            AimWorldPosition: hallLaser.Origin,
             IsSneakToggled: false,
             IsSprintHeld: false,
             IsInteractPressed: false,
-            IsUseGadgetPressed: true);
+            IsUseGadgetPressed: true,
+            IsInteractHeld: false,
+            GadgetCommand: GadgetSlotCommand.None);
 
-        module.Update(0.016f, context);
-        Assert.Equal(CoinGadget.DefaultCharges - 1, module.Gadgets.Coin.RemainingCharges);
+        context.UpdateAll(0.016f);
+        Assert.Equal(CoinGadget.DefaultCharges - 1, playerModule.Gadgets.Coin.RemainingCharges);
 
-        module.Gadgets.CycleNext();
-        module.Update(0.016f, context);
-        Assert.Equal(EmpGadget.DefaultCharges - 1, module.Gadgets.Emp.RemainingCharges);
-        Assert.False(context.AreLobbyLightsPowered);
+        stubInput.NextCommand = stubInput.NextCommand with
+        {
+            GadgetCommand = GadgetSlotCommand.CycleNext,
+            IsUseGadgetPressed = true
+        };
+
+        context.UpdateAll(0.016f);
+        Assert.Same(playerModule.Gadgets.Emp, playerModule.Gadgets.ActiveGadget);
+        Assert.Equal(EmpGadget.DefaultCharges - 1, playerModule.Gadgets.Emp.RemainingCharges);
+        Assert.False(hallLaser.IsActive);
+        Assert.True(context.AreLobbyLightsPowered);
     }
 
     private sealed class MutableStubInputProvider : IInputProvider

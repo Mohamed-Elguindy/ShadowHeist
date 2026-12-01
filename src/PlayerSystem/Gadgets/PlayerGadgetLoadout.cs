@@ -1,5 +1,4 @@
 using System.Numerics;
-using Raylib_cs;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
@@ -51,24 +50,19 @@ public sealed class PlayerGadgetLoadout
         SelectedIndex = (SelectedIndex + 1) % _gadgets.Count;
     }
 
-    public void HandleKeyboardSelection()
+    public void HandleInput(GadgetSlotCommand command)
     {
-        if (!Raylib.IsWindowReady())
+        switch (command)
         {
-            return;
-        }
-
-        if (Raylib.IsKeyPressed(KeyboardKey.One))
-        {
-            SelectIndex(0);
-        }
-        else if (Raylib.IsKeyPressed(KeyboardKey.Two))
-        {
-            SelectIndex(1);
-        }
-        else if (Raylib.IsKeyPressed(KeyboardKey.Tab))
-        {
-            CycleNext();
+            case GadgetSlotCommand.SelectPrimary:
+                SelectIndex(0);
+                break;
+            case GadgetSlotCommand.SelectSecondary:
+                SelectIndex(1);
+                break;
+            case GadgetSlotCommand.CycleNext:
+                CycleNext();
+                break;
         }
     }
 
@@ -84,9 +78,5 @@ public sealed class PlayerGadgetLoadout
         return active.TryUse(origin, aimTarget, eventBus) ? active : null;
     }
 
-    public void Update(float deltaTime, GameEventBus eventBus) =>
-        Emp.Update(deltaTime, eventBus);
-
-    public void OnPowerStateChanged(PowerStateChangedEvent evt) =>
-        Emp.ObserveExternalPowerEvent(evt);
+    public void Update(float deltaTime) => Emp.Update(deltaTime);
 }

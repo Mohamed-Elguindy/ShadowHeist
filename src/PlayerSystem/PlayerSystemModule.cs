@@ -3,6 +3,7 @@ using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
 using ShadowHeist.PlayerSystem.Gadgets;
 using ShadowHeist.PlayerSystem.Input;
+using ShadowHeist.PlayerSystem.Inventory;
 using ShadowHeist.PlayerSystem.Rendering;
 using ShadowHeist.PlayerSystem.Stances;
 
@@ -10,7 +11,7 @@ namespace ShadowHeist.PlayerSystem;
 
 /// <summary>
 /// Owned by: Mahmoud (ShadowHeist.PlayerSystem)
-/// Manages player input, stance FSM, gadgets, movement, footstep noise events, and 3D character rendering.
+/// Manages player input, stance FSM, inventory weight slowdown, gadgets, movement, footstep noise events, and 3D character rendering.
 /// </summary>
 public sealed class PlayerSystemModule : IGameSystem, IDisposable
 {
@@ -18,10 +19,12 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     private readonly PlayerSoundRippleRenderer _rippleRenderer = new();
     private readonly Gadget3DVfxRenderer _gadgetVfx = new();
     private readonly SprintStamina _stamina = new();
+    private readonly PlayerInventory _inventory = new();
     private readonly PlayerGadgetLoadout _gadgets = new();
     private Player _player = null!;
     private PlayerRenderer? _renderer;
 
+    public PlayerInventory Inventory => _inventory;
     public PlayerGadgetLoadout Gadgets => _gadgets;
 
     public PlayerSystemModule(IInputProvider? input = null)
@@ -32,6 +35,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     public void Init(GameContext context)
     {
         _stamina.Reset();
+        _inventory.Clear();
         _gadgets.Reset();
         _gadgetVfx.Reset();
 
@@ -39,7 +43,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
         _renderer ??= new PlayerRenderer();
         _renderer.Load(context.Models);
         _rippleRenderer.SubscribeEvents(context.EventBus);
-        context.EventBus.Subscribe<PowerStateChangedEvent>(_gadgets.OnPowerStateChanged);
+        context.EventBus.Subscribe<NoiseEmittedEvent>(_inventory.TrackLootCrateNoise);
 
         context.PlayerRotationDegrees = _player.RotationDegrees;
         context.IsPlayerSneaking = _player.CurrentStance is SneakStance;
@@ -49,17 +53,26 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     {
         _rippleRenderer.Update(deltaTime);
         _gadgetVfx.Update(deltaTime);
+        if (context.Cutscene.IsBlockingPlayerControl)
+        {
+            System.Numerics.Vector2 animatedPosition = context.Cutscene.ResolvePlayerPosition(_player.Position);
+            _renderer?.UpdateAnimation(animatedPosition, deltaTime);
+            return;
+        }
+
         if (context.Outcome != HeistOutcome.Playing)
         {
             return;
         }
 
-        _gadgets.HandleKeyboardSelection();
-        _gadgets.Update(deltaTime, context.EventBus);
+        _inventory.SyncWithStolenCash(context.StolenCash);
 
         PlayerInputCommand input = ReadPlayerInput(context);
         context.CurrentInput = input;
-        _player.Update(input, deltaTime, context.Walls, context.EventBus);
+        _gadgets.HandleInput(input.GadgetCommand);
+        _gadgets.Update(deltaTime);
+
+        _player.Update(input, deltaTime, context.Walls, context.EventBus, _inventory.MovementSpeedMultiplier);
         HandleGadgetUse(input, context);
 
         _stamina.Update(deltaTime, _player.CurrentStance is SprintStance && input.MoveDirection != System.Numerics.Vector2.Zero);
@@ -74,21 +87,22 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     {
         _rippleRenderer.Draw(context);
         _gadgetVfx.Draw(_gadgets.Emp, context.ElapsedSeconds);
+        PlayerAim3DRenderer.Draw(context);
         _renderer?.Draw(_player, context);
     }
 
     public void DrawHud(GameContext context)
     {
-        if (context.StateManager.CurrentState is GameFlowState.MainMenu or GameFlowState.LevelSelect)
+        if (context.StateManager.CurrentState != GameFlowState.Playing ||
+            context.Outcome != HeistOutcome.Playing ||
+            context.Cutscene.IsActive)
         {
             return;
         }
 
         SprintBarRenderer.Draw(_stamina.Ratio, _stamina.IsOnCooldown);
-        if (context.Outcome == HeistOutcome.Playing)
-        {
-            GadgetHudRenderer.Draw(_gadgets);
-        }
+        InventoryHudRenderer.Draw(_inventory.Count, _inventory.TotalWeightKg, _inventory.MovementSpeedMultiplier);
+        GadgetHudRenderer.Draw(_gadgets);
     }
 
     public void Dispose()
