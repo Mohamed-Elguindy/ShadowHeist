@@ -18,7 +18,9 @@ public sealed class KeyboardInputProvider : IInputProvider
         bool isSprintHeld = Raylib.IsKeyDown(KeyboardKey.LeftShift);
         bool isInteractPressed = Raylib.IsKeyPressed(KeyboardKey.E);
         bool isInteractHeld = Raylib.IsKeyDown(KeyboardKey.E);
-        bool isUseGadgetPressed = Raylib.IsKeyPressed(KeyboardKey.Q) || Raylib.IsKeyPressed(KeyboardKey.Space);
+        bool isUseGadgetPressed = Raylib.IsMouseButtonPressed(MouseButton.Left)
+            || Raylib.IsKeyPressed(KeyboardKey.Q)
+            || Raylib.IsKeyPressed(KeyboardKey.Space);
 
         return new PlayerInputCommand(
             moveDirection,

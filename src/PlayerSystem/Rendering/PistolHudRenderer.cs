@@ -25,7 +25,7 @@ public static class PistolHudRenderer
     {
         string text = string.Create(
             CultureInfo.InvariantCulture,
-            $"[Q] SUPPRESSED PISTOL: {remainingRounds} / {maxRounds}");
+            $"[LMB] SUPPRESSED PISTOL: {remainingRounds} / {maxRounds}");
 
         int textWidth = UiTypography.MeasureTextWidth(text, FontSize, bold: true);
         int boxWidth = textWidth + (HorizontalPadding * CenterDivisor);
