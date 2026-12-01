@@ -77,7 +77,7 @@ public sealed class SuppressedPistolTests
     }
 
     [Fact]
-    public void PlayerSystemModule_WhenUseGadgetPressed_FiresSuppressedPistolAndResetsOnInit()
+    public void PlayerSystemModule_WhenFirePistolPressed_FiresSuppressedPistolAndIgnoresGadgetKey()
     {
         using var context = new GameContext { PlayerPosition = new Vector2(100f, 100f) };
         var stubInput = new MutableStubInputProvider
@@ -88,13 +88,23 @@ public sealed class SuppressedPistolTests
                 IsSneakToggled: false,
                 IsSprintHeld: false,
                 IsInteractPressed: false,
-                IsUseGadgetPressed: true)
+                IsUseGadgetPressed: true,
+                IsInteractHeld: false,
+                IsFirePistolPressed: false)
         };
 
         using var module = new PlayerSystemModule(stubInput);
         context.RegisterSystem(module);
         context.InitializeAll();
 
+        module.Update(0.016f, context);
+        Assert.Equal(SuppressedPistol.DefaultRounds, module.Pistol.RemainingCharges);
+
+        stubInput.NextCommand = stubInput.NextCommand with
+        {
+            IsUseGadgetPressed = false,
+            IsFirePistolPressed = true
+        };
         module.Update(0.016f, context);
         Assert.Equal(SuppressedPistol.DefaultRounds - 1, module.Pistol.RemainingCharges);
 

@@ -80,7 +80,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
         _stamina.Update(deltaTime, _player.CurrentStance is SprintStance && input.MoveDirection != System.Numerics.Vector2.Zero);
         _renderer?.UpdateAnimation(_player.Position, deltaTime);
 
-        if (input.IsUseGadgetPressed)
+        if (input.IsFirePistolPressed)
         {
             FireSuppressedPistol(input, context);
         }
