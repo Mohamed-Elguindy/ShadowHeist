@@ -22,10 +22,10 @@ public sealed class BloomPostProcessor : IDisposable
     private const float MinBeamDistanceSquared = 1f;
     private const int LaserMidpointSamples = 3;
 
-    private static readonly Color WarmLampBloomColor = new(255, 220, 140, 46);
-    private static readonly Color KeypadNormalBloomColor = new(74, 222, 128, 52);
-    private static readonly Color KeypadAlarmBloomColor = new(244, 63, 94, 64);
-    private static readonly Color LaserBloomColor = new(244, 63, 94, 52);
+    private static readonly Color WarmLampBloomColor = new(255, 220, 140, 115);
+    private static readonly Color KeypadNormalBloomColor = new(74, 222, 128, 125);
+    private static readonly Color KeypadAlarmBloomColor = new(244, 63, 94, 150);
+    private static readonly Color LaserBloomColor = new(244, 63, 94, 120);
 
     private Shader _bloomShader;
     private RenderTexture2D _emissiveTarget;
@@ -58,6 +58,7 @@ public sealed class BloomPostProcessor : IDisposable
         Camera3D camera = context.Camera.Camera;
         Raylib.BeginTextureMode(_emissiveTarget);
         Raylib.ClearBackground(Color.Blank);
+        Raylib.BeginBlendMode(BlendMode.Additive);
 
         if (context.AreLobbyLightsPowered)
         {
@@ -67,6 +68,7 @@ public sealed class BloomPostProcessor : IDisposable
         Color keypadColor = context.IsAlarmTriggered ? KeypadAlarmBloomColor : KeypadNormalBloomColor;
         DrawPointHalos(camera, keypadPositions, KeypadElevationY, KeypadHaloSize, keypadColor);
         DrawLaserHalos(camera, lasers);
+        Raylib.EndBlendMode();
         Raylib.EndTextureMode();
 
         var sourceRect = new Rectangle(0f, 0f, _emissiveTarget.Texture.Width, -_emissiveTarget.Texture.Height);

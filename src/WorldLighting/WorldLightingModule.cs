@@ -44,14 +44,14 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
     public IReadOnlyList<Vector2> PlayerVisionCone => _visionConeVertices;
 
     public IReadOnlyList<RectangleBounds> GetVisionBlockingWalls(GameContext context) =>
-        _visionBlockingWalls ?? BuildWallsExcludingWaistHighObstacles(context);
+        _visionBlockingWalls ?? CollisionHelper.FilterVisionBlockingWalls(context.Walls, _currentMap?.Obstacles);
 
     public void Init(GameContext context)
     {
         string mapPath = File.Exists(context.SelectedMapPath) ? context.SelectedMapPath : Level1MapPath;
         _currentMap = MapLoader.LoadFromFile(mapPath, context);
         _levelProfile = LevelVisualProfile.Resolve(mapPath, _currentMap);
-        _visionBlockingWalls = BuildWallsExcludingWaistHighObstacles(context);
+        _visionBlockingWalls = CollisionHelper.FilterVisionBlockingWalls(context.Walls, _currentMap?.Obstacles);
         _shadowLighting.Reset();
         _shadowLighting.ConfigureLevel(_levelProfile.VaultShadowZone, _levelProfile.WarmLampPositions);
         EnsureModelsLoaded(context);
@@ -189,16 +189,5 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
         {
             laser.Update(context, walls: walls);
         }
-    }
-
-    private IReadOnlyList<RectangleBounds> BuildWallsExcludingWaistHighObstacles(GameContext context)
-    {
-        if (_currentMap?.Obstacles is not { Count: > 0 } obstacles)
-        {
-            return context.Walls;
-        }
-
-        var obstacleSet = obstacles.Select(obstacle => obstacle.ToBounds()).ToHashSet();
-        return context.Walls.Where(wall => !obstacleSet.Contains(wall)).ToList();
     }
 }
