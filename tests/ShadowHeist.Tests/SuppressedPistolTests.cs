@@ -129,22 +129,34 @@ public sealed class SuppressedPistolTests
     }
 
     [Fact]
-    public void ResolveLevelLightTargets_UsesFuseBoxOnAnyMapAndExcludesLevel1LampsOnLevel2()
+    public void ResolveLevelLightTargets_ParsesLampsFromAnyLevelJsonAndFuseBoxesDynamically()
     {
-        using var level2Context = new GameContext
+        string tempMapPath = Path.Combine(Path.GetTempPath(), $"shadowheist_pistol_test_{Guid.NewGuid():N}.json");
+        try
         {
-            SelectedMapPath = HeistConstants.PenthouseMapPath
-        };
-        level2Context.Interactables.Add(new StubInteractable("fusebox_penthouse", new Vector2(420f, 420f)));
+            File.WriteAllText(tempMapPath, """
+            {
+              "obstacles": [
+                { "kind": "sofa", "x": 100, "y": 100, "width": 40, "height": 80 },
+                { "kind": "lamp", "x": 300, "y": 400, "width": 16, "height": 18 }
+              ]
+            }
+            """);
 
-        IReadOnlyList<Vector2> level2Targets = SuppressedPistol.ResolveLevelLightTargets(level2Context);
-        Assert.Single(level2Targets);
-        Assert.Equal(new Vector2(420f, 420f), level2Targets[0]);
+            using var customLevelContext = new GameContext { SelectedMapPath = tempMapPath };
+            customLevelContext.Interactables.Add(new StubInteractable("fusebox_custom", new Vector2(520f, 210f)));
 
-        using var level1Context = new GameContext
+            IReadOnlyList<Vector2> customTargets = SuppressedPistol.ResolveLevelLightTargets(customLevelContext);
+            Assert.Equal(2, customTargets.Count);
+            Assert.Contains(new Vector2(520f, 210f), customTargets);
+            Assert.Contains(new Vector2(308f, 409f), customTargets);
+        }
+        finally
         {
-            SelectedMapPath = HeistConstants.DefaultMapPath
-        };
+            if (File.Exists(tempMapPath)) File.Delete(tempMapPath);
+        }
+
+        using var level1Context = new GameContext { SelectedMapPath = HeistConstants.DefaultMapPath };
         IReadOnlyList<Vector2> level1Targets = SuppressedPistol.ResolveLevelLightTargets(level1Context);
         Assert.Equal(2, level1Targets.Count);
     }

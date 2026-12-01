@@ -1,8 +1,8 @@
 using System.Numerics;
+using System.Text.Json;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
-using ShadowHeist.Core.Rendering3D;
 using ShadowHeist.WorldLighting;
 
 namespace ShadowHeist.PlayerSystem.Gadgets;
@@ -20,9 +20,12 @@ public sealed class SuppressedPistol : IGadget
     private const string ShotNoiseSource = "Gadget:SuppressedPistol";
     private const string LobbyLightsPowerGroupId = "lobby_lights";
     private const string FuseInteractableKeyword = "fuse";
-    private const string Level1MapFilename = "level1_city_bank.json";
+    private const string LampObstacleKind = "lamp";
     private const float MinDirectionLengthSq = 0.0001f;
     private const float TargetColliderTolerance = 16f;
+    private const float CenterHalfFactor = 0.5f;
+
+    private static readonly JsonSerializerOptions MapJsonOptions = new() { PropertyNameCaseInsensitive = true, IncludeFields = true };
 
     private IReadOnlyList<RectangleBounds>? _walls;
     private IReadOnlyList<Vector2>? _lightPositions;
@@ -37,10 +40,7 @@ public sealed class SuppressedPistol : IGadget
     public Vector2 LastShotEnd { get; private set; }
     public bool LastShotDisabledLight { get; private set; }
 
-    public SuppressedPistol(
-        int initialRounds = DefaultRounds,
-        float maxRange = DefaultMaxRange,
-        float suppressedNoiseRadius = DefaultSuppressedNoiseRadius)
+    public SuppressedPistol(int initialRounds = DefaultRounds, float maxRange = DefaultMaxRange, float suppressedNoiseRadius = DefaultSuppressedNoiseRadius)
     {
         MaxRounds = Math.Max(0, initialRounds);
         RemainingCharges = MaxRounds;
@@ -55,10 +55,15 @@ public sealed class SuppressedPistol : IGadget
             .Select(item => item.Position)
             .ToList();
 
-        if (string.IsNullOrWhiteSpace(context.SelectedMapPath) ||
-            context.SelectedMapPath.EndsWith(Level1MapFilename, StringComparison.OrdinalIgnoreCase))
+        if (ResolveExistingMapPath(context.SelectedMapPath) is string mapPath)
         {
-            targets.AddRange(Viewport3DConfig.WarmLampPositions);
+            LevelMapDto? dto = JsonSerializer.Deserialize<LevelMapDto>(File.ReadAllText(mapPath), MapJsonOptions);
+            if (dto?.Obstacles is not null)
+            {
+                targets.AddRange(dto.Obstacles
+                    .Where(o => string.Equals(o.Kind, LampObstacleKind, StringComparison.OrdinalIgnoreCase))
+                    .Select(o => new Vector2(o.X + (o.Width * CenterHalfFactor), o.Y + (o.Height * CenterHalfFactor))));
+            }
         }
 
         return targets;
@@ -96,24 +101,25 @@ public sealed class SuppressedPistol : IGadget
         return true;
     }
 
+    private static string? ResolveExistingMapPath(string? mapPath)
+    {
+        if (string.IsNullOrWhiteSpace(mapPath)) return null;
+        if (File.Exists(mapPath)) return mapPath;
+        string baseRelative = Path.Combine(AppContext.BaseDirectory, mapPath);
+        return File.Exists(baseRelative) ? baseRelative : null;
+    }
+
     private Vector2 ResolveShotDirection(Vector2 origin, Vector2 target)
     {
         Vector2 delta = target - origin;
-        if (delta.LengthSquared() > MinDirectionLengthSq)
-        {
-            return Vector2.Normalize(delta);
-        }
+        if (delta.LengthSquared() > MinDirectionLengthSq) return Vector2.Normalize(delta);
 
         float radians = FacingDegrees * HeistConstants.DegToRad;
         return new Vector2(MathF.Cos(radians), MathF.Sin(radians));
     }
 
     private static bool TryFindClosestLightAlongRay(
-        Vector2 origin,
-        Vector2 direction,
-        float wallDistance,
-        IReadOnlyList<Vector2> lights,
-        out Vector2 hitLightPos)
+        Vector2 origin, Vector2 direction, float wallDistance, IReadOnlyList<Vector2> lights, out Vector2 hitLightPos)
     {
         hitLightPos = Vector2.Zero;
         float closestDistance = wallDistance + TargetColliderTolerance;

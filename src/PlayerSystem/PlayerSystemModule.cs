@@ -25,6 +25,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     private readonly PlayerInventory _inventory = new();
     private readonly Queue<string> _pendingLootCrateIds = new();
     private SuppressedPistol _pistol = new();
+    private IReadOnlyList<System.Numerics.Vector2>? _lightTargets;
     private Player _player = null!;
     private PlayerRenderer? _renderer;
     private int _syncedStolenCash;
@@ -45,6 +46,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
         _syncedStolenCash = 0;
         _pistol = new SuppressedPistol();
         _tracerRenderer.Reset();
+        _lightTargets = null;
 
         _player = new Player(context.PlayerPosition);
         _renderer ??= new PlayerRenderer();
@@ -136,7 +138,8 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
 
     private void FireSuppressedPistol(PlayerInputCommand input, GameContext context)
     {
-        _pistol.SetEnvironment(context.Walls, SuppressedPistol.ResolveLevelLightTargets(context));
+        _lightTargets ??= SuppressedPistol.ResolveLevelLightTargets(context);
+        _pistol.SetEnvironment(context.Walls, _lightTargets);
         _pistol.FacingDegrees = _player.RotationDegrees;
         if (_pistol.TryUse(_player.Position, input.AimWorldPosition, context.EventBus))
         {

@@ -301,7 +301,7 @@ Each week wraps up with a **Friday 30-Minute Merge & Playtest Session** where ev
 | :--- | :--- | :--- | :--- | :--- |
 | **#25** | 🔜 | 👤 Guindy | Implement `GameStateManager` (`MainMenu` $\rightarrow$ `LevelSelect` $\rightarrow$ `Playing` $\rightarrow$ `Paused` $\rightarrow$ `Summary`), Start Menu, Pause Menu (`Esc`, `[F6]` Overview, `[R]` Restart), and 3D `GetawayVanZone` extraction UI | High-level State Machine & UI Screens |
 | **#26** | 🔜 | 👤 Guindy | Build Mission Summary Screen (`SummaryScreen.cs`: Timer, Loot, Alarms, Stealth Rank `S/A/B/C`) + final `README.md` | Documentation & UI States |
-| **#27** | 🔜 | 🎮 Mahmoud | Add `SuppressedPistol.cs : IGadget` (limited rounds to disable lights or stun guards, with 3D tracer VFX) | Extending `IGadget` cleanly |
+| **#27** | 🔜 | 🎮 Mahmoud | Add `SuppressedPistol.cs : IGadget` (aim & fire via **LMB** only, limited rounds to disable lights or stun guards, with 3D tracer VFX; **Q** reserved for gadgets) | Extending `IGadget` cleanly |
 | **#28** | 🔜 | 🎮 Mahmoud | Expand `xUnit` tests covering `PlayerInventory` weight math, stance noise, and gadget charges | Automated Unit Testing |
 | **#29** | 🔜 | 🧠 Hatem | Create wall-mounted 3D `SecurityCamera.cs` with sweeping `VisionRaycaster` cone (disabled by EMP/`FuseBox`) | Component Reuse |
 | **#30** | 🔜 | 🧠 Hatem | Expand `xUnit` tests covering `DetectionMeter`, `SecurityCamera`, and `AlertChaseState` A* edge cases | Automated Unit Testing |
