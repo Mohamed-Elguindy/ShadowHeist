@@ -13,7 +13,8 @@ public readonly record struct PlayerInputCommand(
     bool IsSprintHeld,
     bool IsInteractPressed,
     bool IsUseGadgetPressed,
-    bool IsInteractHeld = false
+    bool IsInteractHeld = false,
+    bool IsFirePistolPressed = false
 );
 
 /// <summary>

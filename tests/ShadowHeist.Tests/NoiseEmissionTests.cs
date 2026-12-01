@@ -94,5 +94,49 @@ public sealed class NoiseEmissionTests
 
         Assert.Equal(1, stepCount);
     }
+
+    [Fact]
+    public void Player_EmitsWalkRadiusOnMove_AndRepeatedCadenceOverTime()
+    {
+        var player = new Player(new Vector2(100f, 100f));
+        var bus = new GameEventBus();
+        var events = new List<NoiseEmittedEvent>();
+        bus.Subscribe<NoiseEmittedEvent>(evt => events.Add(evt));
+
+        var walkInput = CreateInputCommand(moveDir: new Vector2(1f, 0f));
+
+        player.Update(walkInput, 0.1f, Array.Empty<RectangleBounds>(), bus);
+        player.Update(walkInput, 0.45f, Array.Empty<RectangleBounds>(), bus);
+
+        Assert.Equal(2, events.Count);
+        Assert.All(events, evt =>
+        {
+            Assert.Equal(80f, evt.Radius);
+            Assert.Equal(NoiseCategory.Player, evt.Category);
+            Assert.Equal("PlayerFootstep:Walk", evt.SourceName);
+        });
+    }
+
+    [Fact]
+    public void Player_SprintNoiseExceedsWalkRadius_WhileSneakLeavesSoundMeterAtZero()
+    {
+        var player = new Player(new Vector2(100f, 100f));
+        var bus = new GameEventBus();
+        var soundMeter = new ShadowHeist.HeistWorld.UI.SoundMeter(bus);
+        var captured = new List<NoiseEmittedEvent>();
+        bus.Subscribe<NoiseEmittedEvent>(evt => captured.Add(evt));
+
+        player.Update(CreateInputCommand(moveDir: Vector2.UnitX, isSneak: true), 0.5f, Array.Empty<RectangleBounds>(), bus);
+        soundMeter.Update(0.1f);
+        Assert.Empty(captured);
+        Assert.Equal(0f, soundMeter.Level);
+
+        player.Update(CreateInputCommand(moveDir: Vector2.UnitX, isSprint: true), 0.1f, Array.Empty<RectangleBounds>(), bus);
+        soundMeter.Update(0.1f);
+        Assert.Single(captured);
+        Assert.Equal(220f, captured[0].Radius);
+        Assert.Equal("PlayerFootstep:Sprint", captured[0].SourceName);
+        Assert.True(soundMeter.Level > 0f);
+    }
 }
 

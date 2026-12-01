@@ -18,7 +18,8 @@ public sealed class KeyboardInputProvider : IInputProvider
         bool isSprintHeld = Raylib.IsKeyDown(KeyboardKey.LeftShift);
         bool isInteractPressed = Raylib.IsKeyPressed(KeyboardKey.E);
         bool isInteractHeld = Raylib.IsKeyDown(KeyboardKey.E);
-        bool isUseGadgetPressed = Raylib.IsKeyPressed(KeyboardKey.Q) || Raylib.IsKeyPressed(KeyboardKey.Space);
+        bool isUseGadgetPressed = Raylib.IsKeyPressed(KeyboardKey.Q);
+        bool isFirePistolPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
 
         return new PlayerInputCommand(
             moveDirection,
@@ -27,7 +28,8 @@ public sealed class KeyboardInputProvider : IInputProvider
             isSprintHeld,
             isInteractPressed,
             isUseGadgetPressed,
-            isInteractHeld
+            isInteractHeld,
+            isFirePistolPressed
         );
     }
 
