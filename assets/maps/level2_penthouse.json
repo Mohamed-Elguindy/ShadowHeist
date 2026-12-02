@@ -1,0 +1,155 @@
+{
+  "levelName": "Level 2: Skyglass Penthouse",
+  "tileSize": 64,
+  "width": 20,
+  "height": 12,
+  "playerSpawn": {
+    "x": 128,
+    "y": 640
+  },
+  "getawayZone": {
+    "x": 64,
+    "y": 640,
+    "width": 128,
+    "height": 96
+  },
+  "walls": [
+    { "x": 0, "y": 0, "width": 1280, "height": 32 },
+    { "x": 0, "y": 736, "width": 1280, "height": 32 },
+    { "x": 0, "y": 0, "width": 32, "height": 768 },
+    { "x": 1248, "y": 0, "width": 32, "height": 768 },
+    { "x": 360, "y": 32, "width": 32, "height": 120 },
+    { "x": 360, "y": 240, "width": 32, "height": 160 },
+    { "x": 360, "y": 368, "width": 220, "height": 32 },
+    { "x": 680, "y": 368, "width": 180, "height": 32 },
+    { "x": 860, "y": 32, "width": 32, "height": 168 },
+    { "x": 860, "y": 296, "width": 32, "height": 104 },
+    { "x": 860, "y": 368, "width": 388, "height": 32 }
+  ],
+  "obstacles": [
+    { "kind": "sofa", "x": 68.0, "y": 340.0, "width": 44.0, "height": 105.0 },
+    { "kind": "table", "x": 140.0, "y": 356.0, "width": 44.0, "height": 72.0 },
+    { "kind": "chair", "x": 136.0, "y": 266.0, "width": 52.0, "height": 44.0 },
+    { "kind": "lamp", "x": 80.0, "y": 284.0, "width": 16.0, "height": 18.0 },
+    { "kind": "plant", "x": 64.0, "y": 64.0, "width": 24.0, "height": 24.0 },
+    { "kind": "table", "x": 580.0, "y": 60.0, "width": 72.0, "height": 44.0 },
+    { "kind": "sofa", "x": 460.0, "y": 248.0, "width": 105.0, "height": 44.0 },
+    { "kind": "plant", "x": 816.0, "y": 64.0, "width": 24.0, "height": 24.0 },
+    { "kind": "sofa", "x": 980.0, "y": 540.0, "width": 105.0, "height": 44.0 },
+    { "kind": "table", "x": 996.0, "y": 612.0, "width": 72.0, "height": 44.0 },
+    { "kind": "lamp", "x": 1110.0, "y": 552.0, "width": 16.0, "height": 18.0 },
+    { "kind": "plant", "x": 1190.0, "y": 676.0, "width": 20.0, "height": 20.0 }
+  ],
+  "lasers": [
+    {
+      "id": "laser_penthouse_atrium",
+      "x": 564,
+      "y": 401,
+      "direction": { "x": 0, "y": 1 }
+    },
+    {
+      "id": "laser_penthouse_gallery",
+      "x": 696,
+      "y": 33,
+      "direction": { "x": 0, "y": 1 }
+    }
+  ],
+  "glassHazards": [
+    {
+      "id": "glass_penthouse_foyer",
+      "x": 240,
+      "y": 540,
+      "width": 64,
+      "height": 48
+    },
+    {
+      "id": "glass_penthouse_atrium",
+      "x": 740,
+      "y": 520,
+      "width": 64,
+      "height": 48
+    }
+  ],
+  "interactables": [
+    {
+      "type": "LootCrate",
+      "id": "loot_penthouse_1",
+      "x": 1020,
+      "y": 130,
+      "cashValue": 250000
+    },
+    {
+      "type": "LootCrate",
+      "id": "loot_penthouse_2",
+      "x": 1120,
+      "y": 280,
+      "cashValue": 250000
+    },
+    {
+      "type": "VaultDoor",
+      "id": "vault_door",
+      "x": 876,
+      "y": 248
+    },
+    {
+      "type": "KeypadTerminal",
+      "id": "vault_keypad",
+      "x": 820,
+      "y": 332,
+      "targetId": "vault_door"
+    },
+    {
+      "type": "FuseBox",
+      "id": "fusebox_penthouse",
+      "x": 420,
+      "y": 420,
+      "targetId": "lobby_lights"
+    },
+    {
+      "type": "LaserSwitch",
+      "id": "laser_switch_penthouse",
+      "x": 500,
+      "y": 420,
+      "targetId": "laser_penthouse_atrium"
+    },
+    {
+      "type": "LaserSwitch",
+      "id": "laser_switch_gallery",
+      "x": 430,
+      "y": 72,
+      "targetId": "laser_penthouse_gallery"
+    }
+  ],
+  "guards": [
+    {
+      "name": "guard_penthouse_vault",
+      "moveSpeed": 80,
+      "waypoints": [
+        { "x": 960, "y": 100 },
+        { "x": 1160, "y": 100 },
+        { "x": 1160, "y": 310 },
+        { "x": 960, "y": 310 }
+      ]
+    },
+    {
+      "name": "guard_penthouse_gallery",
+      "moveSpeed": 70,
+      "waypoints": [
+        { "x": 450, "y": 150 },
+        { "x": 770, "y": 150 },
+        { "x": 770, "y": 300 },
+        { "x": 430, "y": 325 }
+      ]
+    },
+    {
+      "name": "guard_penthouse_atrium",
+      "moveSpeed": 72,
+      "waypoints": [
+        { "x": 440, "y": 620 },
+        { "x": 860, "y": 620 },
+        { "x": 860, "y": 490 },
+        { "x": 440, "y": 490 }
+      ]
+    }
+  ]
+}

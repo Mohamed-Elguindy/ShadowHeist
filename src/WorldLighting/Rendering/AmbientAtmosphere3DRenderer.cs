@@ -1,6 +1,6 @@
 using System.Numerics;
 using Raylib_cs;
-using ShadowHeist.Core.Rendering3D;
+using ShadowHeist.Core;
 
 namespace ShadowHeist.WorldLighting.Rendering;
 
@@ -14,8 +14,7 @@ internal static class AmbientAtmosphere3DRenderer
     private const float MoteBaseHeight = 22f;
     private const float MoteVerticalSpan = 48f;
     private const float LobbyOrbitRadius = 72f;
-    private const float VaultHalfSpanX = 270f;
-    private const float VaultHalfSpanZ = 90f;
+    private const float VaultMoteMarginFraction = 0.42f;
     private const float MoteSize = 2.1f;
     private const float DriftSpeed = 0.45f;
     private const float PhaseStep = 1.7f;
@@ -24,22 +23,27 @@ internal static class AmbientAtmosphere3DRenderer
     private static readonly Color WarmMoteColor = new(255, 224, 148, 95);
     private static readonly Color VaultMoteColor = new(56, 225, 255, 85);
 
-    public static void Draw(float elapsedSeconds, bool areLobbyLightsPowered)
+    public static void Draw(float elapsedSeconds, bool areLobbyLightsPowered, LevelVisualProfile? profile = null)
     {
+        LevelVisualProfile activeProfile = profile ?? LevelVisualProfile.Bank;
         if (areLobbyLightsPowered)
         {
-            DrawWarmLampMotes(elapsedSeconds);
+            DrawWarmLampMotes(elapsedSeconds, activeProfile.WarmLampPositions);
         }
 
-        DrawVaultMotes(elapsedSeconds);
+        DrawVaultMotes(elapsedSeconds, activeProfile.VaultShadowZone);
     }
 
-    private static void DrawWarmLampMotes(float timeSeconds)
+    private static void DrawWarmLampMotes(float timeSeconds, IReadOnlyList<Vector2> lamps)
     {
-        Vector2[] lamps = Viewport3DConfig.WarmLampPositions;
+        if (lamps.Count == 0)
+        {
+            return;
+        }
+
         for (int i = 0; i < LobbyMoteCount; i++)
         {
-            Vector2 lamp = lamps[i % lamps.Length];
+            Vector2 lamp = lamps[i % lamps.Count];
             float angle = (i * PhaseStep) + (timeSeconds * DriftSpeed);
             float radius = LobbyOrbitRadius * (0.35f + (0.65f * ((i % 4) / 3f)));
             float y = MoteBaseHeight + (MoteVerticalSpan * (0.5f + (0.5f * MathF.Sin((timeSeconds * VerticalCycleSpeed) + i))));
@@ -48,14 +52,17 @@ internal static class AmbientAtmosphere3DRenderer
         }
     }
 
-    private static void DrawVaultMotes(float timeSeconds)
+    private static void DrawVaultMotes(float timeSeconds, RectangleBounds vaultZone)
     {
-        Vector2 vaultCenter = (Viewport3DConfig.VaultZoneMin + Viewport3DConfig.VaultZoneMax) * 0.5f;
+        Vector2 vaultCenter = vaultZone.Center;
+        float halfSpanX = vaultZone.Width * VaultMoteMarginFraction;
+        float halfSpanZ = vaultZone.Height * VaultMoteMarginFraction;
+
         for (int i = 0; i < VaultMoteCount; i++)
         {
             float phase = i * PhaseStep;
-            float x = vaultCenter.X + (MathF.Sin((timeSeconds * DriftSpeed) + phase) * VaultHalfSpanX);
-            float z = vaultCenter.Y + (MathF.Cos((timeSeconds * DriftSpeed * 0.8f) + phase) * VaultHalfSpanZ);
+            float x = vaultCenter.X + (MathF.Sin((timeSeconds * DriftSpeed) + phase) * halfSpanX);
+            float z = vaultCenter.Y + (MathF.Cos((timeSeconds * DriftSpeed * 0.8f) + phase) * halfSpanZ);
             float y = MoteBaseHeight + (MoteVerticalSpan * (0.5f + (0.5f * MathF.Cos((timeSeconds * VerticalCycleSpeed) + phase))));
             Raylib.DrawCube(new Vector3(x, y, z), MoteSize, MoteSize, MoteSize, VaultMoteColor);
         }
