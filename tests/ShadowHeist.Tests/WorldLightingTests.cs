@@ -558,4 +558,45 @@ public sealed class WorldLightingTests
 
         Assert.False(audioManager.IsInitialized);
     }
+
+    [Fact]
+    public void ProceduralSoundSynth_AllRecipes_ProduceValidNonSilentRiffWaveBuffers()
+    {
+        byte[][] clips =
+        [
+            ProceduralSoundSynth.BuildFootstepWav(isSprint: false),
+            ProceduralSoundSynth.BuildFootstepWav(isSprint: true),
+            ProceduralSoundSynth.BuildBrokenGlassWav(),
+            ProceduralSoundSynth.BuildLootPickupWav(),
+            ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: false),
+            ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: true),
+            ProceduralSoundSynth.BuildPowerSwitchWav(powerOn: false),
+            ProceduralSoundSynth.BuildPowerSwitchWav(powerOn: true),
+            ProceduralSoundSynth.BuildOutcomeWav(isVictory: true),
+            ProceduralSoundSynth.BuildOutcomeWav(isVictory: false)
+        ];
+
+        foreach (byte[] wav in clips)
+        {
+            Assert.True(wav.Length > 44);
+            Assert.Equal((byte)'R', wav[0]);
+            Assert.Equal((byte)'I', wav[1]);
+            Assert.Equal((byte)'F', wav[2]);
+            Assert.Equal((byte)'F', wav[3]);
+            Assert.Contains(wav.Skip(44), b => b != 0);
+        }
+    }
+
+    [Fact]
+    public void AudioAssets_AllRequiredFiles_ExistAndAreNonEmptyInOutputDirectory()
+    {
+        string audioDir = Path.Combine(AppContext.BaseDirectory, "assets", "audio");
+
+        foreach (string fileName in AudioManager.RequiredAudioFiles)
+        {
+            string fullPath = Path.Combine(audioDir, fileName);
+            Assert.True(File.Exists(fullPath), $"Missing audio asset: {fullPath}");
+            Assert.True(new FileInfo(fullPath).Length > 0, $"Empty audio asset: {fullPath}");
+        }
+    }
 }
