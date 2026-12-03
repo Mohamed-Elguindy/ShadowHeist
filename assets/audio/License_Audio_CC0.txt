@@ -1,0 +1,7 @@
+ShadowHeist Audio Assets — Creative Commons Zero (CC0 1.0 Public Domain)
+
+- footstep_walk.ogg, footstep_sprint.ogg, power_off.ogg: Kenney RPG Audio (kenney.nl) — CC0
+- loot_pickup.ogg: Kenney Starter Kit / Platformer Audio (kenney.nl) — CC0
+- laser_alarm.ogg, power_on.ogg, mission_victory.ogg, mission_caught.ogg: Kenney Sci-Fi / Interface / Impact Audio (kenney.nl) — CC0
+- glass_crunch.ogg: "75 CC0 Breaking / Falling / Hit SFX" (bfh1_glass_breaking_02.ogg) by rubberduck (opengameart.org) — CC0
+- alarm_siren.wav: "Alarm 2" (alarm_0.wav) by Frenchyboy (opengameart.org) — CC0

@@ -1,0 +1,161 @@
+namespace ShadowHeist.WorldLighting;
+
+internal enum SoundCue
+{
+    WalkStep,
+    SprintStep,
+    GlassCrunch,
+    LootPickup,
+    AlarmSiren,
+    LaserAlarm,
+    PowerDown,
+    PowerUp,
+    Victory,
+    Caught
+}
+
+/// <summary>
+/// Synthesizes procedural fallback security sirens, breaker switch clacks, and mission outcome stings.
+/// </summary>
+internal static class SecurityCueSynth
+{
+    private const float WalkStepVolume = 0.45f;
+    private const float SprintStepVolume = 0.65f;
+    private const float GlassVolume = 0.90f;
+    private const float DefaultCueVolume = 0.75f;
+    private const float AlarmVolume = 0.65f;
+    private const float HighCueVolume = 0.80f;
+
+    public static readonly (SoundCue Cue, string FileName, float Volume, Func<byte[]> Fallback)[] CueSpecs =
+    [
+        (SoundCue.WalkStep, "footstep_walk.ogg", WalkStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(false)),
+        (SoundCue.SprintStep, "footstep_sprint.ogg", SprintStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(true)),
+        (SoundCue.GlassCrunch, "glass_crunch.ogg", GlassVolume, ProceduralSoundSynth.BuildBrokenGlassWav),
+        (SoundCue.LootPickup, "loot_pickup.ogg", DefaultCueVolume, ProceduralSoundSynth.BuildLootPickupWav),
+        (SoundCue.AlarmSiren, "alarm_siren.wav", AlarmVolume, () => BuildAlarmSirenWav(false)),
+        (SoundCue.LaserAlarm, "laser_alarm.ogg", HighCueVolume, () => BuildAlarmSirenWav(true)),
+        (SoundCue.PowerDown, "power_off.ogg", DefaultCueVolume, () => BuildPowerSwitchWav(false)),
+        (SoundCue.PowerUp, "power_on.ogg", DefaultCueVolume, () => BuildPowerSwitchWav(true)),
+        (SoundCue.Victory, "mission_victory.ogg", HighCueVolume, () => BuildOutcomeWav(true)),
+        (SoundCue.Caught, "mission_caught.ogg", HighCueVolume, () => BuildOutcomeWav(false))
+    ];
+    private const float AlarmDuration = 0.58f;
+    private const float AlarmCenterHz = 660f;
+    private const float AlarmSweepHz = 150f;
+    private const float AlarmModRateHz = 4.6f;
+    private const float AlarmGain = 0.52f;
+    private const float AlarmAttack = 0.015f;
+    private const float AlarmTail = 0.05f;
+    private const float LaserZapDuration = 0.055f;
+    private const float LaserZapStartHz = 1800f;
+    private const float LaserZapSpanHz = 1400f;
+    private const float LaserZapDecay = 45f;
+    private const uint AlarmSeedMask = 0xF00Du;
+
+    private const float SwitchDuration = 0.25f;
+    private const float SwitchPowerOnStartHz = 70f;
+    private const float SwitchPowerOnEndHz = 225f;
+    private const float SwitchPowerOffStartHz = 210f;
+    private const float SwitchPowerOffEndHz = 52f;
+    private const float SwitchClickHz = 240f;
+    private const float SwitchClickDecay = 85f;
+    private const float SwitchHumDecay = 7f;
+    private const float SwitchTail = 0.025f;
+    private const uint SwitchSeedMask = 0x7777u;
+
+    private const float OutcomeDuration = 0.36f;
+    private const float OutcomeAttack = 0.008f;
+    private const float OutcomeTail = 0.04f;
+    private const float VictoryNoteStepSeconds = 0.065f;
+    private const float VictoryNoteDecay = 9f;
+    private const float VictoryNoteGain = 0.34f;
+    private const float CaughtStartHz = 185f;
+    private const float CaughtDropHz = 125f;
+    private const float CaughtFifthRatio = 1.498f;
+    private const float CaughtDecay = 4f;
+
+    private static readonly float[] VictoryChordHz = [523.25f, 659.25f, 783.99f];
+
+    public static byte[] BuildAlarmSirenWav(bool withLaserZap)
+    {
+        float[] samples = WavBufferEncoder.AllocateSamples(AlarmDuration);
+        uint rng = WavBufferEncoder.InitialRngSeed ^ AlarmSeedMask;
+        float phase = 0f;
+
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / WavBufferEncoder.SampleRateHz;
+            float sirenHz = AlarmCenterHz + (AlarmSweepHz * MathF.Sin(WavBufferEncoder.TwoPi * AlarmModRateHz * t));
+            phase += WavBufferEncoder.TwoPi * sirenHz / WavBufferEncoder.SampleRateHz;
+            float klaxon = (MathF.Sin(phase) + (0.24f * MathF.Sin(2f * phase)) + (0.12f * MathF.Sin(3f * phase))) * AlarmGain;
+
+            float zap = 0f;
+            if (withLaserZap && t < LaserZapDuration)
+            {
+                float zapHz = LaserZapStartHz - (LaserZapSpanHz * (t / LaserZapDuration));
+                zap = ((MathF.Sin(WavBufferEncoder.TwoPi * zapHz * t) * 0.5f) + (WavBufferEncoder.NextNoise(ref rng) * 0.4f)) * MathF.Exp(-t * LaserZapDecay);
+            }
+
+            samples[i] = (klaxon + zap) * WavBufferEncoder.AttackWindow(t, AlarmAttack) * WavBufferEncoder.FadeOutWindow(t, AlarmDuration, AlarmTail);
+        }
+
+        return WavBufferEncoder.EncodePcmWav(samples);
+    }
+
+    public static byte[] BuildPowerSwitchWav(bool powerOn)
+    {
+        float[] samples = WavBufferEncoder.AllocateSamples(SwitchDuration);
+        uint rng = WavBufferEncoder.InitialRngSeed ^ SwitchSeedMask;
+        float startHz = powerOn ? SwitchPowerOnStartHz : SwitchPowerOffStartHz;
+        float endHz = powerOn ? SwitchPowerOnEndHz : SwitchPowerOffEndHz;
+        float phase = 0f;
+
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / WavBufferEncoder.SampleRateHz;
+            float progress = Math.Clamp(t / SwitchDuration, 0f, 1f);
+            float clack = ((WavBufferEncoder.NextNoise(ref rng) * 0.55f) + MathF.Sin(WavBufferEncoder.TwoPi * SwitchClickHz * t)) * MathF.Exp(-t * SwitchClickDecay);
+            float humHz = startHz + ((endHz - startHz) * progress);
+            phase += WavBufferEncoder.TwoPi * humHz / WavBufferEncoder.SampleRateHz;
+            float hum = MathF.Sin(phase) * MathF.Exp(-t * SwitchHumDecay) * 0.50f;
+            samples[i] = (clack + hum) * WavBufferEncoder.FadeOutWindow(t, SwitchDuration, SwitchTail);
+        }
+
+        return WavBufferEncoder.EncodePcmWav(samples);
+    }
+
+    public static byte[] BuildOutcomeWav(bool isVictory)
+    {
+        float[] samples = WavBufferEncoder.AllocateSamples(OutcomeDuration);
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / WavBufferEncoder.SampleRateHz;
+            float value = isVictory ? EvaluateVictoryChord(t) : EvaluateCaughtBass(t);
+            samples[i] = value * WavBufferEncoder.AttackWindow(t, OutcomeAttack) * WavBufferEncoder.FadeOutWindow(t, OutcomeDuration, OutcomeTail);
+        }
+
+        return WavBufferEncoder.EncodePcmWav(samples);
+    }
+
+    private static float EvaluateVictoryChord(float t)
+    {
+        float sum = 0f;
+        for (int idx = 0; idx < VictoryChordHz.Length; idx++)
+        {
+            float dt = t - (idx * VictoryNoteStepSeconds);
+            if (dt >= 0f)
+            {
+                sum += MathF.Sin(WavBufferEncoder.TwoPi * VictoryChordHz[idx] * dt) * MathF.Exp(-dt * VictoryNoteDecay) * VictoryNoteGain;
+            }
+        }
+
+        return sum;
+    }
+
+    private static float EvaluateCaughtBass(float t)
+    {
+        float ratio = Math.Clamp(t / OutcomeDuration, 0f, 1f);
+        float bassHz = CaughtStartHz - (CaughtDropHz * ratio);
+        return ((MathF.Sin(WavBufferEncoder.TwoPi * bassHz * t) * 0.6f) + (MathF.Sin(WavBufferEncoder.TwoPi * bassHz * CaughtFifthRatio * t) * 0.3f)) * MathF.Exp(-t * CaughtDecay);
+    }
+}
