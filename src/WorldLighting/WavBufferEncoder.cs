@@ -22,6 +22,11 @@ public static class WavBufferEncoder
     private const int WavHeaderBytes = 44;
     private const float MaxPcmAmplitude = 15000f;
     private const float MinWindowSeconds = 0.001f;
+    private const int XorshiftLeftA = 13;
+    private const int XorshiftRightB = 17;
+    private const int XorshiftLeftC = 5;
+    private const uint NoiseSampleMask = 0xFFFFu;
+    private const float NoiseHalfScale = 32767.5f;
 
     public static Sound CreateSound(byte[] wavBytes)
     {
@@ -42,10 +47,10 @@ public static class WavBufferEncoder
 
     public static float NextNoise(ref uint state)
     {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        return ((state & 0xFFFFu) / 32767.5f) - 1f;
+        state ^= state << XorshiftLeftA;
+        state ^= state >> XorshiftRightB;
+        state ^= state << XorshiftLeftC;
+        return ((state & NoiseSampleMask) / NoiseHalfScale) - 1f;
     }
 
     public static float ComputeHarmonicSum(float[] frequencies, float time)
