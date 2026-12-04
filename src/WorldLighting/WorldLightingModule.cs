@@ -58,6 +58,7 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
         PopulateLevelHazardsAndKeypads();
         _audioManager.Initialize(context);
         context.EventBus.Subscribe<PowerStateChangedEvent>(OnPowerStateChanged);
+        context.EventBus.Subscribe<EmpDetonatedEvent>(OnEmpDetonated);
 
         _currentAimDegrees = context.PlayerRotationDegrees;
         _visionConeVertices = VisionRaycaster.ComputeVisionCone(context.PlayerPosition, _currentAimDegrees, _visionBlockingWalls);
@@ -80,7 +81,7 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
         IReadOnlyList<RectangleBounds> visionWalls = GetVisionBlockingWalls(context);
         _visionConeVertices = VisionRaycaster.ComputeVisionCone(context.PlayerPosition, _currentAimDegrees, visionWalls);
 
-        UpdateLasers(context, visionWalls);
+        UpdateLasers(context, visionWalls, deltaTime);
         foreach (BrokenGlassTile glassTile in _glassHazards)
         {
             glassTile.Update(context);
@@ -133,6 +134,9 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
         }
     }
 
+    private void OnEmpDetonated(EmpDetonatedEvent evt) =>
+        _lasers.ForEach(laser => laser.TryApplyEmp(evt.Origin, evt.Radius, evt.DurationSeconds));
+
     private static bool MatchesPowerGroup(string targetGroupId, string deviceId) =>
         string.Equals(targetGroupId, deviceId, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(targetGroupId, AllPowerGroupId, StringComparison.OrdinalIgnoreCase);
@@ -182,11 +186,12 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
             : MathF.Atan2(toTarget.Y, toTarget.X) * HeistConstants.RadToDeg;
     }
 
-    private void UpdateLasers(GameContext context, IReadOnlyList<RectangleBounds>? visionWalls = null)
+    private void UpdateLasers(GameContext context, IReadOnlyList<RectangleBounds>? visionWalls = null, float deltaTime = 0f)
     {
         IReadOnlyList<RectangleBounds> walls = visionWalls ?? GetVisionBlockingWalls(context);
         foreach (LaserTripwire laser in _lasers)
         {
+            laser.UpdateEmpTimer(deltaTime);
             laser.Update(context, walls: walls);
         }
     }
