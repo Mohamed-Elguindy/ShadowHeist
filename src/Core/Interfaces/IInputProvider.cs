@@ -3,6 +3,17 @@ using System.Numerics;
 namespace ShadowHeist.Core.Interfaces;
 
 /// <summary>
+/// Discrete gadget slot selection inputs routed through IInputProvider.
+/// </summary>
+public enum GadgetSlotCommand
+{
+    None,
+    SelectPrimary,
+    SelectSecondary,
+    CycleNext
+}
+
+/// <summary>
 /// Immutable snapshot of player inputs for a single frame.
 /// Allows Player movement and stances to be tested without a live keyboard/mouse.
 /// </summary>
@@ -13,7 +24,9 @@ public readonly record struct PlayerInputCommand(
     bool IsSprintHeld,
     bool IsInteractPressed,
     bool IsUseGadgetPressed,
-    bool IsInteractHeld = false
+    bool IsInteractHeld = false,
+    GadgetSlotCommand GadgetCommand = GadgetSlotCommand.None,
+    bool IsFirePistolPressed = false
 );
 
 /// <summary>

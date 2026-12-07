@@ -15,14 +15,18 @@ public static class GuardSensorHelper
     public const float DefaultVisionRange = 235f;
     public const float DefaultHalfAngleDegrees = 32f;
     public const float AlarmVisionMultiplier = 1.25f;
+    public const float BlackoutVisionMultiplier = 0.70f;
     public const float AlarmHalfAngleDegrees = 48f;
     public const float ProximityAwarenessRadius = 112f;
 
     private const float MinVisibleDistanceSquared = 1f;
     private const float DefaultFrameDeltaSeconds = 0.05f;
 
-    public static float ResolveVisionRange(bool isAlarmTriggered) =>
-        isAlarmTriggered ? DefaultVisionRange * AlarmVisionMultiplier : DefaultVisionRange;
+    public static float ResolveVisionRange(bool isAlarmTriggered, bool areLightsPowered = true)
+    {
+        float range = isAlarmTriggered ? DefaultVisionRange * AlarmVisionMultiplier : DefaultVisionRange;
+        return areLightsPowered ? range : range * BlackoutVisionMultiplier;
+    }
 
     public static float ResolveHalfAngleDegrees(bool isAlarmTriggered) =>
         isAlarmTriggered ? AlarmHalfAngleDegrees : DefaultHalfAngleDegrees;
@@ -41,7 +45,7 @@ public static class GuardSensorHelper
         float deltaTime,
         out IGuardState alertState)
     {
-        float activeVisionRange = ResolveVisionRange(context.IsAlarmTriggered);
+        float activeVisionRange = ResolveVisionRange(context.IsAlarmTriggered, context.AreLobbyLightsPowered);
         float activeHalfAngle = ResolveHalfAngleDegrees(context.IsAlarmTriggered);
 
         bool inCone = IsPlayerInForwardCone(guard, context, activeVisionRange, activeHalfAngle);
@@ -79,7 +83,7 @@ public static class GuardSensorHelper
         float? visionRange = null,
         float? halfAngleDegrees = null)
     {
-        float activeRange = visionRange ?? ResolveVisionRange(context.IsAlarmTriggered);
+        float activeRange = visionRange ?? ResolveVisionRange(context.IsAlarmTriggered, context.AreLobbyLightsPowered);
         float activeHalfAngle = halfAngleDegrees ?? ResolveHalfAngleDegrees(context.IsAlarmTriggered);
 
         return IsPlayerInProximityCircle(guard, context) ||

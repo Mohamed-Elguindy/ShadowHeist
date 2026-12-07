@@ -1,6 +1,7 @@
 using System.Numerics;
 using Raylib_cs;
 using ShadowHeist.Core.Interfaces;
+using ShadowHeist.Core.Rendering3D;
 
 namespace ShadowHeist.PlayerSystem.Input;
 
@@ -18,7 +19,9 @@ public sealed class KeyboardInputProvider : IInputProvider
         bool isSprintHeld = Raylib.IsKeyDown(KeyboardKey.LeftShift);
         bool isInteractPressed = Raylib.IsKeyPressed(KeyboardKey.E);
         bool isInteractHeld = Raylib.IsKeyDown(KeyboardKey.E);
-        bool isUseGadgetPressed = Raylib.IsKeyPressed(KeyboardKey.Q) || Raylib.IsKeyPressed(KeyboardKey.Space);
+        bool isUseGadgetPressed = Raylib.IsKeyPressed(KeyboardKey.Q);
+        GadgetSlotCommand gadgetCommand = ReadGadgetCommand();
+        bool isFirePistolPressed = ReadPistolFirePressed();
 
         return new PlayerInputCommand(
             moveDirection,
@@ -27,8 +30,22 @@ public sealed class KeyboardInputProvider : IInputProvider
             isSprintHeld,
             isInteractPressed,
             isUseGadgetPressed,
-            isInteractHeld
+            isInteractHeld,
+            gadgetCommand,
+            isFirePistolPressed
         );
+    }
+
+    private static bool ReadPistolFirePressed() =>
+        Raylib.GetMouseY() > GameWindowChrome.HeaderHeight &&
+        Raylib.IsMouseButtonPressed(MouseButton.Left);
+
+    private static GadgetSlotCommand ReadGadgetCommand()
+    {
+        if (Raylib.IsKeyPressed(KeyboardKey.One)) return GadgetSlotCommand.SelectPrimary;
+        if (Raylib.IsKeyPressed(KeyboardKey.Two)) return GadgetSlotCommand.SelectSecondary;
+        if (Raylib.IsKeyPressed(KeyboardKey.Tab)) return GadgetSlotCommand.CycleNext;
+        return GadgetSlotCommand.None;
     }
 
     private static Vector2 ReadMoveDirection()

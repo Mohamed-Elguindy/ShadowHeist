@@ -109,7 +109,7 @@ public static class SecurityCamera3DRenderer
 
     private static (Color Fill, Color Edge) ResolveConeColors(float progress, bool isAlarmTriggered)
     {
-        if (isAlarmTriggered || progress >= 1f)
+        if (isAlarmTriggered || progress >= DetectionMeter.MaxProgress)
         {
             return (ConeAlertFill, ConeAlertEdge);
         }
@@ -125,7 +125,7 @@ public static class SecurityCamera3DRenderer
     private static void DrawCameraDetectionGauge(SecurityCamera camera)
     {
         var barCenter = new Vector3(camera.Position.X, MountElevationY + GaugeElevationOffsetY, camera.Position.Y);
-        Color fillColor = camera.DetectionProgress >= 1f ? ConeAlertEdge : ConeDetectingEdge;
+        Color fillColor = camera.DetectionProgress >= DetectionMeter.MaxProgress ? ConeAlertEdge : ConeDetectingEdge;
         GuardDetectionBadge3DRenderer.DrawDetectionMeterBar(barCenter, camera.DetectionProgress, fillColor, GaugeFullWidth);
     }
 }

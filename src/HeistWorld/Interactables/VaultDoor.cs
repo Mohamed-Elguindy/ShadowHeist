@@ -47,6 +47,8 @@ public sealed class VaultDoor : WorldObject, IInteractable
         {
             context.Walls.Add(OpenDoorBounds);
         }
+
+        eventBus.Publish(new VaultDoorOpenedEvent(Id));
     }
 
     public void Unlock() => IsLocked = false;

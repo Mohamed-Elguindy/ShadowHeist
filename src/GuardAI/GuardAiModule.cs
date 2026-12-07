@@ -1,5 +1,4 @@
 using System.Numerics;
-using Raylib_cs;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
@@ -17,7 +16,6 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
     private const float AlphaGuardSpeed = 90f;
     private const float BetaGuardSpeed = 78f;
     private const float MapGuardSpeedMultiplier = 1.15f;
-    private const float DebugClickNoiseRadius = 400f;
     private const float LobbyWestCameraAngleDegrees = 180f;
     private const float CorridorSouthCameraAngleDegrees = 90f;
 
@@ -65,6 +63,8 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
         context.EventBus.Subscribe<NoiseEmittedEvent>(evt => HandleNoiseEmitted(evt, context.Walls));
         context.EventBus.Subscribe<AlarmTriggeredEvent>(evt => HandleAlarmTriggered(evt, context.Walls));
         context.EventBus.Subscribe<PowerStateChangedEvent>(HandlePowerStateChanged);
+        context.EventBus.Subscribe<EmpDetonatedEvent>(HandleEmpDetonated);
+        context.EventBus.Subscribe<PistolShotEvent>(HandlePistolShot);
     }
 
     public void Update(float deltaTime, GameContext context)
@@ -74,9 +74,7 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
             return;
         }
 
-        PublishDebugClickNoiseIfTriggered(context);
         IReadOnlyList<RectangleBounds> visionBlockers = _world?.GetVisionBlockingWalls(context) ?? context.Walls;
-
         foreach (SecurityCamera camera in _cameras)
         {
             camera.Update(deltaTime, context, visionBlockers);
@@ -105,19 +103,12 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
         _cameras.Clear();
     }
 
-    // TODO (Hatem - Week 3 / Before Final Release): Remove debug left-click noise once CoinGadget (Ticket #20) is integrated.
-    private static void PublishDebugClickNoiseIfTriggered(GameContext context)
+    private void HandlePistolShot(PistolShotEvent shot)
     {
-        if (!Raylib.IsWindowReady() || !Raylib.IsMouseButtonPressed(MouseButton.Left))
+        foreach (Guard guard in _guards)
         {
-            return;
+            guard.TryApplyShotStun(shot.Origin, shot.EndPoint);
         }
-
-        Vector2 clickWorldPosition = context.AimWorldOverride
-            ?? context.Camera.ScreenToGroundPoint(Raylib.GetMousePosition())
-            ?? Raylib.GetMousePosition();
-
-        context.EventBus.Publish(new NoiseEmittedEvent(clickWorldPosition, DebugClickNoiseRadius, "DebugClickNoise"));
     }
 
     private void HandleNoiseEmitted(NoiseEmittedEvent noiseEvent, IReadOnlyList<RectangleBounds> walls)
@@ -153,10 +144,17 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
         }
     }
 
+    private void HandleEmpDetonated(EmpDetonatedEvent empEvent)
+    {
+        foreach (SecurityCamera camera in _cameras)
+        {
+            camera.TryApplyEmp(empEvent.Origin, empEvent.Radius, empEvent.DurationSeconds);
+        }
+    }
+
     private void SpawnInitialGuards()
     {
-        IReadOnlyList<MapGuardDto>? mapGuards = _world?.CurrentMap?.Guards;
-        if (mapGuards is { Count: > 0 })
+        if (_world?.CurrentMap?.Guards is { } mapGuards)
         {
             foreach (MapGuardDto guardDto in mapGuards)
             {
@@ -173,6 +171,22 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
 
     private void SpawnInitialCameras()
     {
+        if (_world?.CurrentMap is LevelMapData currentMap)
+        {
+            if (currentMap.Cameras is { Count: > 0 } mapCameras)
+            {
+                foreach (CameraSpawnData cam in mapCameras)
+                {
+                    _cameras.Add(new SecurityCamera(
+                        cam.Id, cam.Position, cam.CenterAngleDegrees,
+                        cam.SweepAmplitudeDegrees, cam.SweepSpeedRadians,
+                        cam.VisionRange, cam.HalfAngleDegrees, cam.PowerGroupId));
+                }
+            }
+
+            return;
+        }
+
         _cameras.Add(new SecurityCamera("cam_lobby_west", LobbyWestCameraPos, LobbyWestCameraAngleDegrees));
         _cameras.Add(new SecurityCamera("cam_corridor_south", CorridorSouthCameraPos, CorridorSouthCameraAngleDegrees));
     }

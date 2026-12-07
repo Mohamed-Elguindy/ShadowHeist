@@ -54,6 +54,22 @@
       }
     }
   ],
+  "glassHazards": [
+    {
+      "id": "glass_corridor_east",
+      "x": 992,
+      "y": 224,
+      "width": 56,
+      "height": 44
+    },
+    {
+      "id": "glass_lobby_south",
+      "x": 420,
+      "y": 580,
+      "width": 60,
+      "height": 44
+    }
+  ],
   "interactables": [
     {
       "type": "LootCrate",
@@ -104,5 +120,9 @@
         { "x": 1060, "y": 480 }
       ]
     }
+  ],
+  "cameras": [
+    { "id": "cam_lobby_west", "x": 314, "y": 224, "centerAngleDegrees": 180 },
+    { "id": "cam_corridor_south", "x": 640, "y": 422, "centerAngleDegrees": 90 }
   ]
 }

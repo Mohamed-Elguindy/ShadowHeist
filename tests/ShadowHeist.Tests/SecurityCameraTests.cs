@@ -3,6 +3,7 @@ using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.GuardAI;
 using ShadowHeist.GuardAI.States;
+using ShadowHeist.WorldLighting;
 using Xunit;
 
 namespace ShadowHeist.Tests;
@@ -130,5 +131,46 @@ public sealed class SecurityCameraTests
 
         Assert.IsType<PatrolState>(guard.CurrentState);
         Assert.Equal(0f, guard.DetectionProgress);
+    }
+
+    [Fact]
+    public void GuardAiModule_WhenInitializedWithPenthouseMap_SpawnsMapCamerasAndRespectsEmpRadius()
+    {
+        using var context = new GameContext
+        {
+            SelectedMapPath = Path.Combine(AppContext.BaseDirectory, "assets", "maps", "level2_penthouse.json")
+        };
+        using var world = new WorldLightingModule();
+        using var guardModule = new GuardAiModule(world);
+        context.RegisterSystem(world);
+        context.RegisterSystem(guardModule);
+        context.InitializeAll();
+
+        Assert.Equal(2, guardModule.Cameras.Count);
+        Assert.Contains(guardModule.Cameras, c => c.Id == "cam_penthouse_foyer");
+        Assert.Contains(guardModule.Cameras, c => c.Id == "cam_penthouse_atrium");
+        Assert.DoesNotContain(guardModule.Cameras, c => c.Id == "cam_lobby_west");
+
+        context.EventBus.Publish(new EmpDetonatedEvent(new Vector2(354f, 300f), Radius: 220f, DurationSeconds: 6f));
+
+        SecurityCamera foyerCam = guardModule.Cameras.Single(c => c.Id == "cam_penthouse_foyer");
+        SecurityCamera atriumCam = guardModule.Cameras.Single(c => c.Id == "cam_penthouse_atrium");
+        Assert.False(foyerCam.IsActive);
+        Assert.True(atriumCam.IsActive);
+    }
+
+    [Fact]
+    public void GuardAiModule_WhenInitializedWithBankMap_SpawnsBankCamerasFromMapJson()
+    {
+        using var context = new GameContext();
+        using var world = new WorldLightingModule();
+        using var guardModule = new GuardAiModule(world);
+        context.RegisterSystem(world);
+        context.RegisterSystem(guardModule);
+        context.InitializeAll();
+
+        Assert.Equal(2, guardModule.Cameras.Count);
+        Assert.Contains(guardModule.Cameras, c => c.Id == "cam_lobby_west");
+        Assert.Contains(guardModule.Cameras, c => c.Id == "cam_corridor_south");
     }
 }

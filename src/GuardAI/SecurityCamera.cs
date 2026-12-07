@@ -80,6 +80,15 @@ public sealed class SecurityCamera
         Detection.Reset();
     }
 
+    public bool TryApplyEmp(Vector2 empOrigin, float empRadius, float durationSeconds)
+    {
+        if (durationSeconds <= 0f || empRadius <= 0f) return false;
+        if (Vector2.DistanceSquared(Position, empOrigin) > empRadius * empRadius) return false;
+
+        DisableTemporarily(durationSeconds);
+        return true;
+    }
+
     public bool Update(float deltaTime, GameContext context, IReadOnlyList<RectangleBounds>? visionBlockers = null)
     {
         if (deltaTime <= 0f) return false;

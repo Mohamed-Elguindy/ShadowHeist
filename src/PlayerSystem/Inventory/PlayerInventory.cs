@@ -1,3 +1,5 @@
+using ShadowHeist.Core.Events;
+
 namespace ShadowHeist.PlayerSystem.Inventory;
 
 /// <summary>
@@ -13,10 +15,14 @@ public sealed class PlayerInventory
     public const float FullSpeedMultiplier = 1f;
 
     private const string DefaultLootCategory = "Cash";
+    private const string LootCrateNoisePrefix = "LootCrate:";
+    private const string FallbackLootIdPrefix = "loot_";
 
     private readonly List<LootItem> _items = new();
     private readonly Dictionary<string, int> _itemCountsByCategory = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _collectedIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<string> _pendingLootCrateIds = new();
+    private int _syncedStolenCash;
 
     public IReadOnlyList<LootItem> Items => _items;
     public IReadOnlyDictionary<string, int> ItemCountsByCategory => _itemCountsByCategory;
@@ -76,10 +82,56 @@ public sealed class PlayerInventory
             ? Array.Empty<LootItem>()
             : _items.OrderByDescending(item => item.WeightKg).Take(maxCount).ToList();
 
+    public void TrackLootCrateNoise(NoiseEmittedEvent evt)
+    {
+        if (!evt.SourceName.StartsWith(LootCrateNoisePrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string crateId = evt.SourceName[LootCrateNoisePrefix.Length..];
+        if (!string.IsNullOrWhiteSpace(crateId))
+        {
+            _pendingLootCrateIds.Enqueue(crateId);
+        }
+    }
+
+    public void SyncWithStolenCash(int currentStolenCash)
+    {
+        if (currentStolenCash <= _syncedStolenCash)
+        {
+            return;
+        }
+
+        int gainedCash = currentStolenCash - _syncedStolenCash;
+        if (_pendingLootCrateIds.Count > 1)
+        {
+            int splitCount = _pendingLootCrateIds.Count;
+            int cashPerCrate = gainedCash / splitCount;
+            int remainder = gainedCash % splitCount;
+            while (_pendingLootCrateIds.Count > 0)
+            {
+                int share = cashPerCrate + (_pendingLootCrateIds.Count == 1 ? remainder : 0);
+                TryAddCashLoot(_pendingLootCrateIds.Dequeue(), share);
+            }
+        }
+        else
+        {
+            string lootId = _pendingLootCrateIds.Count == 1
+                ? _pendingLootCrateIds.Dequeue()
+                : $"{FallbackLootIdPrefix}{Count + 1}";
+            TryAddCashLoot(lootId, gainedCash);
+        }
+
+        _syncedStolenCash = currentStolenCash;
+    }
+
     public void Clear()
     {
         _items.Clear();
         _itemCountsByCategory.Clear();
         _collectedIds.Clear();
+        _pendingLootCrateIds.Clear();
+        _syncedStolenCash = 0;
     }
 }

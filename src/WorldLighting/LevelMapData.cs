@@ -14,7 +14,9 @@ public sealed record LevelMapData(
     IReadOnlyList<MapPropObstacle>? Obstacles = null,
     IReadOnlyList<MapInteractableDto>? Interactables = null,
     IReadOnlyList<MapGuardDto>? Guards = null,
-    IReadOnlyList<LaserSpawnData>? Lasers = null);
+    IReadOnlyList<LaserSpawnData>? Lasers = null,
+    IReadOnlyList<GlassHazardSpawnData>? GlassHazards = null,
+    IReadOnlyList<CameraSpawnData>? Cameras = null);
 
 public readonly record struct MapPropObstacle(
     string Kind,
@@ -44,6 +46,20 @@ public sealed record LaserSpawnData(
     Vector2 Origin,
     Vector2 Direction);
 
+public sealed record GlassHazardSpawnData(
+    string Id,
+    RectangleBounds Bounds);
+
+public sealed record CameraSpawnData(
+    string Id,
+    Vector2 Position,
+    float CenterAngleDegrees,
+    float SweepAmplitudeDegrees = 55f,
+    float SweepSpeedRadians = 0.7f,
+    float VisionRange = 225f,
+    float HalfAngleDegrees = 26f,
+    string PowerGroupId = "lobby_lights");
+
 public sealed class LevelMapDto
 {
     public string? LevelName { get; set; }
@@ -57,6 +73,8 @@ public sealed class LevelMapDto
     public List<MapInteractableDto>? Interactables { get; set; }
     public List<MapGuardDto>? Guards { get; set; }
     public List<LaserSpawnDto>? Lasers { get; set; }
+    public List<GlassHazardDto>? GlassHazards { get; set; }
+    public List<CameraSpawnDto>? Cameras { get; set; }
 }
 
 public sealed class LaserSpawnDto
@@ -65,4 +83,26 @@ public sealed class LaserSpawnDto
     public float X { get; set; }
     public float Y { get; set; }
     public Vector2? Direction { get; set; }
+}
+
+public sealed class GlassHazardDto
+{
+    public string? Id { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Width { get; set; }
+    public float Height { get; set; }
+}
+
+public sealed class CameraSpawnDto
+{
+    public string? Id { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float CenterAngleDegrees { get; set; }
+    public float? SweepAmplitudeDegrees { get; set; }
+    public float? SweepSpeedRadians { get; set; }
+    public float? VisionRange { get; set; }
+    public float? HalfAngleDegrees { get; set; }
+    public string? PowerGroupId { get; set; }
 }
