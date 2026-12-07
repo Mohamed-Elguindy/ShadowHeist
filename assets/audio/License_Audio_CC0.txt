@@ -8,6 +8,7 @@ All sound effects in `assets/audio/` are clean, uncompressed 44.1 kHz 16-bit PCM
 - `loot_pickup.wav`: Mix of haulaway — *Bag of Coins Drop* (https://freesound.org/people/haulaway/sounds/733333/, CC0) + Gerent — *coins-falling-022.wav* (https://freesound.org/people/Gerent/sounds/558991/, CC0) + SoundDesignForYou — *Coin Pickup SFX [1]* (https://freesound.org/people/SoundDesignForYou/sounds/646673/, CC0)
 - `coin_toss.wav`: egill.ian1 — *coindrop-sample.wav* (https://freesound.org/people/egill.ian1/sounds/567478/, CC0)
 - `emp_blast.wav`: Mix of michael_grinnell — *Electric zap.wav* (https://freesound.org/people/michael_grinnell/sounds/512471/, CC0) + el_boss — *Tesla Tower Zap - Electric Zap Short - Game SFX* (https://freesound.org/people/el_boss/sounds/853286/, CC0)
+- `pistol_shot.wav`: Mix of Paul368 — *Silenced Pistol Layered (Powerful)* (https://freesound.org/people/Paul368/sounds/255716/, CC0) + mrrap4food — *Gun Silencer.mp3* (https://freesound.org/people/mrrap4food/sounds/618994/, CC0) + Clutvh — *silenced pistol shot* (https://freesound.org/people/Clutvh/sounds/627087/, CC0)
 - `alarm_siren.wav`: Nahlin83 — *alarm* [bank, emergency] (https://freesound.org/people/Nahlin83/sounds/220425/, CC0)
 - `laser_alarm.wav`: zerolagtime — *Store Scanner Beep* (https://freesound.org/people/zerolagtime/sounds/144418/, CC0)
 - `power_off.wav`: EchoCinematics — *Kill Switch (Large Breaker Switch) .WAV* (https://freesound.org/people/EchoCinematics/sounds/131599/, CC0)

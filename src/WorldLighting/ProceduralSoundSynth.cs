@@ -174,6 +174,9 @@ public static class ProceduralSoundSynth
         return WavBufferEncoder.EncodePcmWav(samples);
     }
 
+    public static byte[] BuildPistolShotWav() =>
+        SecurityCueSynth.BuildPistolShotWav();
+
     public static byte[] BuildAlarmSirenWav(bool withLaserZap) =>
         SecurityCueSynth.BuildAlarmSirenWav(withLaserZap);
 

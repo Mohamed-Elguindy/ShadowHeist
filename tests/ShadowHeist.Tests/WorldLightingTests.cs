@@ -571,6 +571,7 @@ public sealed class WorldLightingTests
             ProceduralSoundSynth.BuildLootPickupWav(),
             ProceduralSoundSynth.BuildCoinTossWav(),
             ProceduralSoundSynth.BuildEmpBlastWav(),
+            ProceduralSoundSynth.BuildPistolShotWav(),
             ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: false),
             ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: true),
             ProceduralSoundSynth.BuildPowerSwitchWav(powerOn: false),
@@ -674,6 +675,14 @@ public sealed class WorldLightingTests
 
         context.EventBus.Publish(new EmpDetonatedEvent(new Vector2(80f, 80f), 220f, 6f));
         Assert.Equal(SoundCue.EmpBlast, manager.TriggeredCues[^1]);
+        Assert.True(manager.IsNextStepLeft);
+
+        int countBeforeShotNoise = manager.TriggeredCues.Count;
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(85f, 85f), 55f, "Gadget:SuppressedPistol"));
+        Assert.Equal(countBeforeShotNoise, manager.TriggeredCues.Count);
+
+        context.EventBus.Publish(new PistolShotEvent(new Vector2(85f, 85f), new Vector2(180f, 85f)));
+        Assert.Equal(SoundCue.PistolShot, manager.TriggeredCues[^1]);
         Assert.True(manager.IsNextStepLeft);
 
         context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(90f, 90f), 220f, "BrokenGlass:glass_1"));
