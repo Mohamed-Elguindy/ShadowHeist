@@ -9,8 +9,11 @@ namespace ShadowHeist.WorldLighting;
 /// </summary>
 public sealed class AudioManager : IDisposable
 {
-    private const float FootstepCooldownSeconds = 0.28f;
-    private const float GlassCrunchCooldownSeconds = 0.25f;
+    private const float FootstepCooldownSeconds = 0.22f;
+    private const float GlassCrunchCooldownSeconds = 0.44f;
+    private const float NeutralPitch = 1.0f;
+    private const float MinStepPitch = 0.90f;
+    private const float StepPitchSpan = 0.20f;
     private const string AudioFolder = "assets/audio";
     private const string BrokenGlassPrefix = "BrokenGlass:";
     private const string SprintStepToken = "Sprint";
@@ -20,6 +23,9 @@ public sealed class AudioManager : IDisposable
     public static IEnumerable<string> RequiredAudioFiles => SecurityCueSynth.CueSpecs.Select(spec => spec.FileName);
 
     private readonly Dictionary<SoundCue, Sound> _sounds = new();
+    private readonly Random _pitchRandom = new();
+    private readonly CutsceneAudioTracker _cutsceneTracker = new();
+    private readonly InteractableAudioTracker _interactableTracker = new();
     private float _lastFootstepPlayedTime = -1f;
     private float _lastGlassPlayedTime = -1f;
     private HeistOutcome _lastOutcome = HeistOutcome.Playing;
@@ -40,23 +46,29 @@ public sealed class AudioManager : IDisposable
         _lastFootstepPlayedTime = -1f;
         _lastGlassPlayedTime = -1f;
         _lastOutcome = context.Outcome;
+        _cutsceneTracker.Reset();
+        _interactableTracker.Reset();
         EnsureAudioLoaded();
-        StopAllPlayingSounds();
+        ProceduralSoundSynth.StopAndUnloadAll(_sounds, unload: false);
         SubscribeIfNeeded(context);
     }
 
     public void SyncState(GameContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (_isDisposed || context.Outcome == _lastOutcome)
+        if (_isDisposed)
         {
             return;
         }
 
+        _cutsceneTracker.Update(context, cue => PlayCue(cue));
+        _interactableTracker.Update(context, cue => PlayCue(cue), cue => ProceduralSoundSynth.StopCue(_sounds, cue), cue => ProceduralSoundSynth.IsCuePlaying(_sounds, cue));
+        if (context.Outcome == _lastOutcome)
+        {
+            return;
+        }
         _lastOutcome = context.Outcome;
-        SoundCue? outcomeCue = context.Outcome == HeistOutcome.Escaped
-            ? SoundCue.Victory
-            : (context.Outcome == HeistOutcome.Caught ? SoundCue.Caught : null);
+        SoundCue? outcomeCue = context.Outcome == HeistOutcome.Escaped ? SoundCue.Victory : (context.Outcome == HeistOutcome.Caught ? SoundCue.Caught : null);
         if (outcomeCue is SoundCue cue)
         {
             PlayCue(cue);
@@ -71,19 +83,11 @@ public sealed class AudioManager : IDisposable
         }
 
         _isDisposed = true;
-        if (Raylib.IsAudioDeviceReady())
+        ProceduralSoundSynth.StopAndUnloadAll(_sounds, unload: true);
+        if (_ownsAudioDevice && Raylib.IsAudioDeviceReady())
         {
-            StopAllPlayingSounds();
-            foreach (Sound sound in _sounds.Values)
-            {
-                Raylib.UnloadSound(sound);
-            }
-
-            if (_ownsAudioDevice)
-            {
-                Raylib.CloseAudioDevice();
-                _ownsAudioDevice = false;
-            }
+            Raylib.CloseAudioDevice();
+            _ownsAudioDevice = false;
         }
 
         _sounds.Clear();
@@ -101,21 +105,13 @@ public sealed class AudioManager : IDisposable
         {
             Raylib.InitAudioDevice();
             _ownsAudioDevice = Raylib.IsAudioDeviceReady();
+            if (!_ownsAudioDevice)
+            {
+                return;
+            }
         }
 
-        if (!Raylib.IsAudioDeviceReady())
-        {
-            return;
-        }
-
-        foreach (var spec in SecurityCueSynth.CueSpecs)
-        {
-            string assetPath = $"{AudioFolder}/{spec.FileName}";
-            Sound sound = File.Exists(assetPath) ? Raylib.LoadSound(assetPath) : ProceduralSoundSynth.CreateSound(spec.Fallback());
-            Raylib.SetSoundVolume(sound, spec.Volume);
-            _sounds[spec.Cue] = sound;
-        }
-
+        ProceduralSoundSynth.LoadAllCues(_sounds, AudioFolder);
         IsInitialized = true;
     }
 
@@ -140,7 +136,6 @@ public sealed class AudioManager : IDisposable
         {
             return;
         }
-
         if (evt.SourceName.StartsWith(LootCratePrefix, StringComparison.Ordinal))
         {
             PlayCue(SoundCue.LootPickup);
@@ -159,7 +154,7 @@ public sealed class AudioManager : IDisposable
         SoundCue cue = isBrokenGlass
             ? SoundCue.GlassCrunch
             : (evt.SourceName.Contains(SprintStepToken, StringComparison.OrdinalIgnoreCase) ? SoundCue.SprintStep : SoundCue.WalkStep);
-        PlayCue(cue);
+        PlayCue(cue, MinStepPitch + (float)_pitchRandom.NextDouble() * StepPitchSpan);
     }
 
     private void OnAlarmTriggered(AlarmTriggeredEvent evt)
@@ -168,28 +163,14 @@ public sealed class AudioManager : IDisposable
         {
             PlayCue(SoundCue.LaserAlarm);
         }
-
         PlayCue(SoundCue.AlarmSiren);
     }
 
-    private void PlayCue(SoundCue cue)
+    private void PlayCue(SoundCue cue, float pitch = NeutralPitch)
     {
-        if (!_isDisposed && _sounds.TryGetValue(cue, out Sound sound) && Raylib.IsAudioDeviceReady())
+        if (!_isDisposed)
         {
-            Raylib.PlaySound(sound);
-        }
-    }
-
-    private void StopAllPlayingSounds()
-    {
-        if (!Raylib.IsAudioDeviceReady())
-        {
-            return;
-        }
-
-        foreach (Sound sound in _sounds.Values.Where(s => Raylib.IsSoundPlaying(s)))
-        {
-            Raylib.StopSound(sound);
+            ProceduralSoundSynth.PlayCue(_sounds, cue, pitch);
         }
     }
 

@@ -11,7 +11,14 @@ internal enum SoundCue
     PowerDown,
     PowerUp,
     Victory,
-    Caught
+    Caught,
+    CarArrive,
+    CarEscape,
+    CarDoorOpen,
+    CarDoorClose,
+    HackActive,
+    HackComplete,
+    VaultDoorOpen
 }
 
 /// <summary>
@@ -28,16 +35,23 @@ internal static class SecurityCueSynth
 
     public static readonly (SoundCue Cue, string FileName, float Volume, Func<byte[]> Fallback)[] CueSpecs =
     [
-        (SoundCue.WalkStep, "footstep_walk.ogg", WalkStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(false)),
-        (SoundCue.SprintStep, "footstep_sprint.ogg", SprintStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(true)),
-        (SoundCue.GlassCrunch, "glass_crunch.ogg", GlassVolume, ProceduralSoundSynth.BuildBrokenGlassWav),
-        (SoundCue.LootPickup, "loot_pickup.ogg", DefaultCueVolume, ProceduralSoundSynth.BuildLootPickupWav),
+        (SoundCue.WalkStep, "footstep_walk.wav", WalkStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(false)),
+        (SoundCue.SprintStep, "footstep_sprint.wav", SprintStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(true)),
+        (SoundCue.GlassCrunch, "glass_crunch.wav", GlassVolume, ProceduralSoundSynth.BuildBrokenGlassWav),
+        (SoundCue.LootPickup, "loot_pickup.wav", DefaultCueVolume, ProceduralSoundSynth.BuildLootPickupWav),
         (SoundCue.AlarmSiren, "alarm_siren.wav", AlarmVolume, () => BuildAlarmSirenWav(false)),
-        (SoundCue.LaserAlarm, "laser_alarm.ogg", HighCueVolume, () => BuildAlarmSirenWav(true)),
-        (SoundCue.PowerDown, "power_off.ogg", DefaultCueVolume, () => BuildPowerSwitchWav(false)),
-        (SoundCue.PowerUp, "power_on.ogg", DefaultCueVolume, () => BuildPowerSwitchWav(true)),
-        (SoundCue.Victory, "mission_victory.ogg", HighCueVolume, () => BuildOutcomeWav(true)),
-        (SoundCue.Caught, "mission_caught.ogg", HighCueVolume, () => BuildOutcomeWav(false))
+        (SoundCue.LaserAlarm, "laser_alarm.wav", HighCueVolume, () => BuildAlarmSirenWav(true)),
+        (SoundCue.PowerDown, "power_off.wav", DefaultCueVolume, () => BuildPowerSwitchWav(false)),
+        (SoundCue.PowerUp, "power_on.wav", DefaultCueVolume, () => BuildPowerSwitchWav(true)),
+        (SoundCue.Victory, "mission_victory.wav", HighCueVolume, () => BuildOutcomeWav(true)),
+        (SoundCue.Caught, "mission_caught.wav", HighCueVolume, () => BuildOutcomeWav(false)),
+        (SoundCue.CarArrive, "car_arrive.wav", HighCueVolume, () => BuildPowerSwitchWav(true)),
+        (SoundCue.CarEscape, "car_escape.wav", HighCueVolume, () => BuildPowerSwitchWav(false)),
+        (SoundCue.CarDoorOpen, "car_door_open.wav", HighCueVolume, () => BuildPowerSwitchWav(true)),
+        (SoundCue.CarDoorClose, "car_door_close.wav", HighCueVolume, () => BuildPowerSwitchWav(false)),
+        (SoundCue.HackActive, "hack_active.wav", SprintStepVolume, () => BuildAlarmSirenWav(true)),
+        (SoundCue.HackComplete, "hack_complete.wav", HighCueVolume, () => BuildOutcomeWav(true)),
+        (SoundCue.VaultDoorOpen, "vault_door_open.wav", HighCueVolume, () => BuildPowerSwitchWav(true))
     ];
     private const float AlarmDuration = 0.58f;
     private const float AlarmCenterHz = 660f;

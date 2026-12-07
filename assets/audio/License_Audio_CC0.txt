@@ -1,7 +1,21 @@
-ShadowHeist Audio Assets — Creative Commons Zero (CC0 1.0 Public Domain)
+# ShadowHeist Audio Assets — Creative Commons Zero (CC0 1.0 Public Domain)
 
-- footstep_walk.ogg, footstep_sprint.ogg, power_off.ogg: Kenney RPG Audio (kenney.nl) — CC0
-- loot_pickup.ogg: Kenney Starter Kit / Platformer Audio (kenney.nl) — CC0
-- laser_alarm.ogg, power_on.ogg, mission_victory.ogg, mission_caught.ogg: Kenney Sci-Fi / Interface / Impact Audio (kenney.nl) — CC0
-- glass_crunch.ogg: "75 CC0 Breaking / Falling / Hit SFX" (bfh1_glass_breaking_02.ogg) by rubberduck (opengameart.org) — CC0
-- alarm_siren.wav: "Alarm 2" (alarm_0.wav) by Frenchyboy (opengameart.org) — CC0
+All sound effects in `assets/audio/` are clean, uncompressed 44.1 kHz 16-bit PCM clips derived strictly from verified CC0 (Public Domain) recordings on Freesound.org:
+
+- `footstep_walk.wav`: qubodup — *Dry Footsteps Loop* (https://freesound.org/people/qubodup/sounds/816017/, CC0)
+- `footstep_sprint.wav`: qubodup — *FPS Footsteps Loop* (https://freesound.org/people/qubodup/sounds/816019/, CC0)
+- `glass_crunch.wav`: Mix of BlondPanda — *Glass_Shards_Impact_05* (https://freesound.org/people/BlondPanda/sounds/778608/, CC0) + ElevatorFan2020 — *Glass Break 8* (https://freesound.org/people/ElevatorFan2020/sounds/848289/, CC0)
+- `loot_pickup.wav`: Mix of SpaceJoe — *Heavy Money Bag - 5.wav* (https://freesound.org/people/SpaceJoe/sounds/485776/, CC0) + My Name Here — *Foley - Snapping Crushing Opening Smoothing Dollar Bill* (https://freesound.org/people/My%20Name%20Here/sounds/413748/, CC0)
+- `alarm_siren.wav`: Nahlin83 — *alarm* [bank, emergency] (https://freesound.org/people/Nahlin83/sounds/220425/, CC0)
+- `laser_alarm.wav`: zerolagtime — *Store Scanner Beep* (https://freesound.org/people/zerolagtime/sounds/144418/, CC0)
+- `power_off.wav`: EchoCinematics — *Kill Switch (Large Breaker Switch) .WAV* (https://freesound.org/people/EchoCinematics/sounds/131599/, CC0)
+- `power_on.wav`: kyles — *switch big breaker metal click on, off.flac* (https://freesound.org/people/kyles/sounds/451933/, CC0)
+- `mission_victory.wav`: Vrezerino — *Clean Guitar Minor Major Sevenths* (https://freesound.org/people/Vrezerino/sounds/532344/, CC0)
+- `mission_caught.wav`: AudioPapkin — *Riser Hit sfx 114* (https://freesound.org/people/AudioPapkin/sounds/759911/, CC0)
+- `car_arrive.wav`: marcelweiss — *S63 AMG V8 Engine Revs* (https://freesound.org/people/marcelweiss/sounds/505321/, CC0)
+- `car_escape.wav`: marcelweiss — *S63 AMG V8 Engine Revs* (https://freesound.org/people/marcelweiss/sounds/505321/, CC0)
+- `car_door_open.wav`: NachtmahrTV — *Car Door open and close 2.wav* (https://freesound.org/people/NachtmahrTV/sounds/556691/, CC0)
+- `car_door_close.wav`: NachtmahrTV — *Car Door open and close 2.wav* (https://freesound.org/people/NachtmahrTV/sounds/556691/, CC0)
+- `hack_active.wav`: Alex_hears_things — *Digital Data Stream* (https://freesound.org/people/Alex_hears_things/sounds/789056/, CC0)
+- `hack_complete.wav`: Mix of Lyubomir_Ikonomov — *Scanning complete* (https://freesound.org/people/Lyubomir_Ikonomov/sounds/787773/, CC0) + danielk0104 — *Electronic Lock* (https://freesound.org/people/danielk0104/sounds/828445/, CC0)
+- `vault_door_open.wav`: MalikArsYasakani — *Metal Door Open and Close 01* (https://freesound.org/people/MalikArsYasakani/sounds/880543/, CC0)

@@ -1,6 +1,7 @@
 using System.Numerics;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
+using ShadowHeist.HeistWorld.Interactables;
 using ShadowHeist.WorldLighting;
 using Xunit;
 
@@ -598,5 +599,53 @@ public sealed class WorldLightingTests
             Assert.True(File.Exists(fullPath), $"Missing audio asset: {fullPath}");
             Assert.True(new FileInfo(fullPath).Length > 0, $"Empty audio asset: {fullPath}");
         }
+    }
+
+    [Fact]
+    public void AudioManager_SyncStateAcrossEntryAndEscapeCutscenes_DoesNotThrowHeadlessly()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        context.Cutscene.IsEnabled = true;
+        manager.Initialize(context);
+
+        context.Cutscene.BeginEntry(context.PlayerPosition);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EntryDriveDurationSeconds);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EntryWalkDurationSeconds);
+        manager.SyncState(context);
+
+        context.Cutscene.BeginEscape(context.PlayerPosition);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EscapeBoardDurationSeconds);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EscapeDriveDurationSeconds);
+        manager.SyncState(context);
+    }
+
+    [Fact]
+    public void AudioManager_SyncStateAcrossKeypadHackAndVaultDoorOpen_DoesNotThrowHeadlessly()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        var door = new ShadowHeist.HeistWorld.Interactables.VaultDoor("vault_door", new System.Numerics.Vector2(100f, 100f));
+        var keypad = new ShadowHeist.HeistWorld.Interactables.KeypadTerminal("vault_keypad", new System.Numerics.Vector2(100f, 120f), door.Id);
+        context.Interactables.Add(door);
+        context.Interactables.Add(keypad);
+        context.PlayerPosition = keypad.Position;
+        manager.Initialize(context);
+
+        keypad.Hold(0.5f, context, context.EventBus);
+        manager.SyncState(context);
+        keypad.Release();
+        manager.SyncState(context);
+
+        keypad.Hold(ShadowHeist.HeistWorld.Interactables.KeypadTerminal.HackDurationSeconds, context, context.EventBus);
+        manager.SyncState(context);
+
+        context.PlayerPosition = door.Position;
+        door.OnInteract(context, context.EventBus);
+        manager.SyncState(context);
     }
 }

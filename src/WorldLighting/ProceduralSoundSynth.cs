@@ -137,4 +137,56 @@ public static class ProceduralSoundSynth
 
     public static byte[] BuildOutcomeWav(bool isVictory) =>
         SecurityCueSynth.BuildOutcomeWav(isVictory);
+
+    internal static void LoadAllCues(Dictionary<SoundCue, Sound> sounds, string audioFolder)
+    {
+        foreach (var spec in SecurityCueSynth.CueSpecs)
+        {
+            string assetPath = $"{audioFolder}/{spec.FileName}";
+            Sound sound = File.Exists(assetPath) ? Raylib.LoadSound(assetPath) : CreateSound(spec.Fallback());
+            Raylib.SetSoundVolume(sound, spec.Volume);
+            sounds[spec.Cue] = sound;
+        }
+    }
+
+    internal static void PlayCue(Dictionary<SoundCue, Sound> sounds, SoundCue cue, float pitch)
+    {
+        if (sounds.TryGetValue(cue, out Sound sound) && Raylib.IsAudioDeviceReady())
+        {
+            Raylib.SetSoundPitch(sound, pitch);
+            Raylib.PlaySound(sound);
+        }
+    }
+
+    internal static void StopCue(Dictionary<SoundCue, Sound> sounds, SoundCue cue)
+    {
+        if (sounds.TryGetValue(cue, out Sound sound) && Raylib.IsAudioDeviceReady() && Raylib.IsSoundPlaying(sound))
+        {
+            Raylib.StopSound(sound);
+        }
+    }
+
+    internal static bool IsCuePlaying(Dictionary<SoundCue, Sound> sounds, SoundCue cue) =>
+        sounds.TryGetValue(cue, out Sound sound) && Raylib.IsAudioDeviceReady() && Raylib.IsSoundPlaying(sound);
+
+    internal static void StopAndUnloadAll(Dictionary<SoundCue, Sound> sounds, bool unload)
+    {
+        if (!Raylib.IsAudioDeviceReady())
+        {
+            return;
+        }
+
+        foreach (Sound sound in sounds.Values)
+        {
+            if (Raylib.IsSoundPlaying(sound))
+            {
+                Raylib.StopSound(sound);
+            }
+
+            if (unload)
+            {
+                Raylib.UnloadSound(sound);
+            }
+        }
+    }
 }
