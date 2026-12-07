@@ -104,10 +104,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
 
         SprintBarRenderer.Draw(_stamina.Ratio, _stamina.IsOnCooldown);
         InventoryHudRenderer.Draw(_inventory.Count, _inventory.TotalWeightKg, _inventory.MovementSpeedMultiplier);
-        if (context.Outcome == HeistOutcome.Playing)
-        {
-            _gadgetHud.Draw(_gadgets);
-        }
+        _gadgetHud.Draw(_gadgets);
     }
 
     public void Dispose()

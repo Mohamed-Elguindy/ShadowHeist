@@ -61,8 +61,11 @@ public sealed class GadgetHudRenderer
 
     private void DrawIconPanel(int panelX, int panelY, IGadget active, Color borderColor)
     {
-        Raylib.DrawRectangle(panelX, panelY, GadgetHudLayout.IconBoxSize, GadgetHudLayout.IconBoxSize, GadgetHudLayout.PanelBackground);
-        Raylib.DrawRectangleLines(panelX, panelY, GadgetHudLayout.IconBoxSize, GadgetHudLayout.IconBoxSize, borderColor);
+        UiPanelDrawer.DrawTacticalCard(
+            new Rectangle(panelX, panelY, GadgetHudLayout.IconBoxSize, GadgetHudLayout.IconBoxSize),
+            GadgetHudLayout.PanelBackground,
+            borderColor,
+            borderColor);
 
         string iconPath = GadgetHudPresentation.ResolveIconPath(active);
         if (_iconsByPath.TryGetValue(iconPath, out Texture2D texture))
@@ -95,11 +98,11 @@ public sealed class GadgetHudRenderer
     private static void DrawFallbackBadge(int panelX, int panelY, IGadget active)
     {
         string label = GadgetHudPresentation.ResolveFallbackBadge(active);
-        int textWidth = Raylib.MeasureText(label, GadgetHudLayout.FallbackFontSize);
+        int textWidth = UiTypography.MeasureTextWidth(label, GadgetHudLayout.FallbackFontSize, bold: true);
         int textX = panelX + CenterOffset(GadgetHudLayout.IconBoxSize, textWidth);
         int textY = panelY + CenterOffset(GadgetHudLayout.IconBoxSize, GadgetHudLayout.FallbackFontSize);
 
-        Raylib.DrawText(label, textX, textY, GadgetHudLayout.FallbackFontSize, GadgetHudPresentation.ResolveFallbackColor(active));
+        UiTypography.DrawText(label, textX, textY, GadgetHudLayout.FallbackFontSize, GadgetHudPresentation.ResolveFallbackColor(active), bold: true);
     }
 
     private static int CenterOffset(int outerSize, int innerSize) =>
@@ -112,16 +115,19 @@ public sealed class GadgetHudRenderer
         string slotsText = GadgetHudPresentation.BuildSlotsText(loadout);
 
         int contentWidth = Math.Max(
-            Raylib.MeasureText(headerText, GadgetHudLayout.HeaderFontSize),
-            Raylib.MeasureText(slotsText, GadgetHudLayout.SlotsFontSize));
+            UiTypography.MeasureTextWidth(headerText, GadgetHudLayout.HeaderFontSize, bold: true),
+            UiTypography.MeasureTextWidth(slotsText, GadgetHudLayout.SlotsFontSize));
         int panelWidth = contentWidth + (GadgetHudLayout.InfoPaddingX * GadgetHudLayout.BothSidesCount);
 
-        Raylib.DrawRectangle(panelX, panelY, panelWidth, GadgetHudLayout.PanelHeight, GadgetHudLayout.PanelBackground);
-        Raylib.DrawRectangleLines(panelX, panelY, panelWidth, GadgetHudLayout.PanelHeight, borderColor);
+        UiPanelDrawer.DrawTacticalCard(
+            new Rectangle(panelX, panelY, panelWidth, GadgetHudLayout.PanelHeight),
+            GadgetHudLayout.PanelBackground,
+            borderColor,
+            borderColor);
 
         int textX = panelX + GadgetHudLayout.InfoPaddingX;
         Color headerColor = GadgetHudPresentation.ResolveHeaderTextColor(active, loadout.Emp.IsActivePulse);
-        Raylib.DrawText(headerText, textX, panelY + GadgetHudLayout.InfoPaddingY, GadgetHudLayout.HeaderFontSize, headerColor);
-        Raylib.DrawText(slotsText, textX, panelY + GadgetHudLayout.SlotsOffsetY, GadgetHudLayout.SlotsFontSize, GadgetHudLayout.SecondaryTextColor);
+        UiTypography.DrawText(headerText, textX, panelY + GadgetHudLayout.InfoPaddingY, GadgetHudLayout.HeaderFontSize, headerColor, bold: true);
+        UiTypography.DrawText(slotsText, textX, panelY + GadgetHudLayout.SlotsOffsetY, GadgetHudLayout.SlotsFontSize, GadgetHudLayout.SecondaryTextColor);
     }
 }
