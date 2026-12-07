@@ -1,97 +1,72 @@
-using ShadowHeist.Core;
-using ShadowHeist.Core.Interfaces;
-using ShadowHeist.HeistWorld.Interactables;
+using ShadowHeist.Core.Events;
 
 namespace ShadowHeist.WorldLighting;
 
 /// <summary>
-/// Emits keypad hacking loop/completion cues and vault door open cues from interactable state transitions.
+/// Tracks keypad hacking and vault door events emitted onto GameEventBus.
 /// </summary>
 internal sealed class InteractableAudioTracker
 {
+    private readonly HashSet<string> _activeHackTerminals = new(StringComparer.Ordinal);
     private readonly HashSet<string> _hackedTerminals = new(StringComparer.Ordinal);
     private readonly HashSet<string> _openedVaultDoors = new(StringComparer.Ordinal);
-    private bool _wasHacking;
 
     public void Reset()
     {
+        _activeHackTerminals.Clear();
         _hackedTerminals.Clear();
         _openedVaultDoors.Clear();
-        _wasHacking = false;
     }
 
-    public void Update(
-        GameContext context,
-        Action<SoundCue> playCue,
-        Action<SoundCue> stopCue,
-        Func<SoundCue, bool> isCuePlaying)
-    {
-        bool isActivelyHacking = UpdateKeypads(context.Interactables, playCue, stopCue);
-        UpdateHackingLoopState(isActivelyHacking, playCue, stopCue, isCuePlaying);
-        UpdateVaultDoors(context.Interactables, playCue);
-    }
-
-    private bool UpdateKeypads(
-        IReadOnlyList<IInteractable> interactables,
+    public void OnKeypadHackState(
+        KeypadHackStateEvent evt,
         Action<SoundCue> playCue,
         Action<SoundCue> stopCue)
     {
-        bool isActivelyHacking = false;
-        foreach (IInteractable item in interactables)
+        if (evt.IsCompleted)
         {
-            if (item is not KeypadTerminal terminal)
+            _activeHackTerminals.Remove(evt.TerminalId);
+            if (_hackedTerminals.Add(evt.TerminalId))
             {
-                continue;
-            }
-
-            if (terminal.IsHacked)
-            {
-                if (_hackedTerminals.Add(terminal.Id))
+                if (_activeHackTerminals.Count == 0)
                 {
                     stopCue(SoundCue.HackActive);
-                    playCue(SoundCue.HackComplete);
                 }
-                continue;
+                playCue(SoundCue.HackComplete);
             }
-
-            if (terminal.HoldProgress > 0f)
-            {
-                isActivelyHacking = true;
-            }
+            return;
         }
 
-        return isActivelyHacking;
-    }
-
-    private void UpdateHackingLoopState(
-        bool isActivelyHacking,
-        Action<SoundCue> playCue,
-        Action<SoundCue> stopCue,
-        Func<SoundCue, bool> isCuePlaying)
-    {
-        if (isActivelyHacking)
+        if (evt.IsHacking)
         {
-            if (!_wasHacking || !isCuePlaying(SoundCue.HackActive))
+            bool wasIdle = _activeHackTerminals.Count == 0;
+            _activeHackTerminals.Add(evt.TerminalId);
+            if (wasIdle)
             {
                 playCue(SoundCue.HackActive);
             }
+            return;
         }
-        else if (_wasHacking)
+
+        if (_activeHackTerminals.Remove(evt.TerminalId) && _activeHackTerminals.Count == 0)
         {
             stopCue(SoundCue.HackActive);
         }
-
-        _wasHacking = isActivelyHacking;
     }
 
-    private void UpdateVaultDoors(IReadOnlyList<IInteractable> interactables, Action<SoundCue> playCue)
+    public void OnVaultDoorOpened(VaultDoorOpenedEvent evt, Action<SoundCue> playCue)
     {
-        foreach (IInteractable item in interactables)
+        if (_openedVaultDoors.Add(evt.DoorId))
         {
-            if (item is VaultDoor door && door.IsOpen && _openedVaultDoors.Add(door.Id))
-            {
-                playCue(SoundCue.VaultDoorOpen);
-            }
+            playCue(SoundCue.VaultDoorOpen);
+        }
+    }
+
+    public void UpdateLoop(Action<SoundCue> playCue, Func<SoundCue, bool> isCuePlaying)
+    {
+        if (_activeHackTerminals.Count > 0 && !isCuePlaying(SoundCue.HackActive))
+        {
+            playCue(SoundCue.HackActive);
         }
     }
 }
