@@ -2,8 +2,8 @@
 
 All sound effects in `assets/audio/` are clean, uncompressed 44.1 kHz 16-bit PCM clips derived strictly from verified CC0 (Public Domain) recordings on Freesound.org:
 
-- `footstep_walk.wav`: qubodup — *Dry Footsteps Loop* (https://freesound.org/people/qubodup/sounds/816017/, CC0)
-- `footstep_sprint.wav`: qubodup — *FPS Footsteps Loop* (https://freesound.org/people/qubodup/sounds/816019/, CC0)
+- `footstep_walk.wav`: Mix of ezerito — *soft footsteps* (https://freesound.org/people/ezerito/sounds/877852/, CC0) + BurghRecords — *Footsteps, Indoor, Soft.wav* (https://freesound.org/people/BurghRecords/sounds/386929/, CC0)
+- `footstep_sprint.wav`: Mix of BurghRecords — *Footsteps, Indoor, Soft.wav* (https://freesound.org/people/BurghRecords/sounds/386929/, CC0) + taure — *run carpet.wav* (https://freesound.org/people/taure/sounds/575318/, CC0)
 - `glass_crunch.wav`: Mix of BlondPanda — *Glass_Shards_Impact_05* (https://freesound.org/people/BlondPanda/sounds/778608/, CC0) + ElevatorFan2020 — *Glass Break 8* (https://freesound.org/people/ElevatorFan2020/sounds/848289/, CC0)
 - `loot_pickup.wav`: Mix of SpaceJoe — *Heavy Money Bag - 5.wav* (https://freesound.org/people/SpaceJoe/sounds/485776/, CC0) + My Name Here — *Foley - Snapping Crushing Opening Smoothing Dollar Bill* (https://freesound.org/people/My%20Name%20Here/sounds/413748/, CC0)
 - `alarm_siren.wav`: Nahlin83 — *alarm* [bank, emergency] (https://freesound.org/people/Nahlin83/sounds/220425/, CC0)

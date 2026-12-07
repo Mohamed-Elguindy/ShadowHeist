@@ -26,8 +26,9 @@ internal enum SoundCue
 /// </summary>
 internal static class SecurityCueSynth
 {
-    private const float WalkStepVolume = 0.45f;
-    private const float SprintStepVolume = 0.65f;
+    private const float WalkStepVolume = 0.26f;
+    private const float SprintStepVolume = 0.44f;
+    private const float HackVolume = 0.65f;
     private const float GlassVolume = 0.90f;
     private const float DefaultCueVolume = 0.75f;
     private const float AlarmVolume = 0.65f;
@@ -49,7 +50,7 @@ internal static class SecurityCueSynth
         (SoundCue.CarEscape, "car_escape.wav", HighCueVolume, () => BuildPowerSwitchWav(false)),
         (SoundCue.CarDoorOpen, "car_door_open.wav", HighCueVolume, () => BuildPowerSwitchWav(true)),
         (SoundCue.CarDoorClose, "car_door_close.wav", HighCueVolume, () => BuildPowerSwitchWav(false)),
-        (SoundCue.HackActive, "hack_active.wav", SprintStepVolume, () => BuildAlarmSirenWav(true)),
+        (SoundCue.HackActive, "hack_active.wav", HackVolume, () => BuildAlarmSirenWav(true)),
         (SoundCue.HackComplete, "hack_complete.wav", HighCueVolume, () => BuildOutcomeWav(true)),
         (SoundCue.VaultDoorOpen, "vault_door_open.wav", HighCueVolume, () => BuildPowerSwitchWav(true))
     ];

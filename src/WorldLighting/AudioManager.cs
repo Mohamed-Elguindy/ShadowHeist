@@ -9,11 +9,14 @@ namespace ShadowHeist.WorldLighting;
 /// </summary>
 public sealed class AudioManager : IDisposable
 {
-    private const float FootstepCooldownSeconds = 0.22f;
+    private const float FootstepCooldownSeconds = 0.20f;
     private const float GlassCrunchCooldownSeconds = 0.44f;
+    private const float GlassStepSuppressionSeconds = 0.16f;
     private const float NeutralPitch = 1.0f;
-    private const float MinStepPitch = 0.90f;
-    private const float StepPitchSpan = 0.20f;
+    private const float LeftStepBasePitch = 0.94f;
+    private const float RightStepBasePitch = 1.03f;
+    private const float StepPitchJitter = 0.04f;
+    private const float HalfSpanOffset = 0.5f;
     private const string AudioFolder = "assets/audio";
     private const string BrokenGlassPrefix = "BrokenGlass:";
     private const string SprintStepToken = "Sprint";
@@ -28,6 +31,7 @@ public sealed class AudioManager : IDisposable
     private readonly InteractableAudioTracker _interactableTracker = new();
     private float _lastFootstepPlayedTime = -1f;
     private float _lastGlassPlayedTime = -1f;
+    private bool _isLeftStep = true;
     private HeistOutcome _lastOutcome = HeistOutcome.Playing;
     private bool _ownsAudioDevice;
     private bool _subscriptionProbeSeen;
@@ -143,6 +147,11 @@ public sealed class AudioManager : IDisposable
         }
 
         bool isBrokenGlass = evt.SourceName.StartsWith(BrokenGlassPrefix, StringComparison.Ordinal);
+        if (!isBrokenGlass && elapsedSeconds - _lastGlassPlayedTime < GlassStepSuppressionSeconds)
+        {
+            return;
+        }
+
         ref float lastTime = ref (isBrokenGlass ? ref _lastGlassPlayedTime : ref _lastFootstepPlayedTime);
         float cooldown = isBrokenGlass ? GlassCrunchCooldownSeconds : FootstepCooldownSeconds;
         if (elapsedSeconds - lastTime < cooldown)
@@ -154,7 +163,9 @@ public sealed class AudioManager : IDisposable
         SoundCue cue = isBrokenGlass
             ? SoundCue.GlassCrunch
             : (evt.SourceName.Contains(SprintStepToken, StringComparison.OrdinalIgnoreCase) ? SoundCue.SprintStep : SoundCue.WalkStep);
-        PlayCue(cue, MinStepPitch + (float)_pitchRandom.NextDouble() * StepPitchSpan);
+        float basePitch = _isLeftStep ? LeftStepBasePitch : RightStepBasePitch;
+        _isLeftStep = !_isLeftStep;
+        PlayCue(cue, basePitch + ((float)_pitchRandom.NextDouble() - HalfSpanOffset) * StepPitchJitter);
     }
 
     private void OnAlarmTriggered(AlarmTriggeredEvent evt)
