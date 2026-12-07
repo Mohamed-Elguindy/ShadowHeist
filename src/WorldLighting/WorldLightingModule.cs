@@ -68,6 +68,7 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
 
     public void Update(float deltaTime, GameContext context)
     {
+        _audioManager.SyncState(context);
         if (context.Outcome != HeistOutcome.Playing)
         {
             return;

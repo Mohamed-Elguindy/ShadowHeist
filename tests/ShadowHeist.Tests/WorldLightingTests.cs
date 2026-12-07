@@ -1,6 +1,7 @@
 using System.Numerics;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
+using ShadowHeist.HeistWorld.Interactables;
 using ShadowHeist.WorldLighting;
 using Xunit;
 
@@ -557,5 +558,150 @@ public sealed class WorldLightingTests
         context.EventBus.Publish(new AlarmTriggeredEvent(new Vector2(200f, 200f), "LaserTripwire:test"));
 
         Assert.False(audioManager.IsInitialized);
+    }
+
+    [Fact]
+    public void ProceduralSoundSynth_AllRecipes_ProduceValidNonSilentRiffWaveBuffers()
+    {
+        byte[][] clips =
+        [
+            ProceduralSoundSynth.BuildFootstepWav(isSprint: false),
+            ProceduralSoundSynth.BuildFootstepWav(isSprint: true),
+            ProceduralSoundSynth.BuildBrokenGlassWav(),
+            ProceduralSoundSynth.BuildLootPickupWav(),
+            ProceduralSoundSynth.BuildCoinTossWav(),
+            ProceduralSoundSynth.BuildEmpBlastWav(),
+            ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: false),
+            ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: true),
+            ProceduralSoundSynth.BuildPowerSwitchWav(powerOn: false),
+            ProceduralSoundSynth.BuildPowerSwitchWav(powerOn: true),
+            SecurityCueSynth.BuildHackActiveWav(),
+            ProceduralSoundSynth.BuildOutcomeWav(isVictory: true),
+            ProceduralSoundSynth.BuildOutcomeWav(isVictory: false)
+        ];
+
+        foreach (byte[] wav in clips)
+        {
+            Assert.True(wav.Length > 44);
+            Assert.Equal((byte)'R', wav[0]);
+            Assert.Equal((byte)'I', wav[1]);
+            Assert.Equal((byte)'F', wav[2]);
+            Assert.Equal((byte)'F', wav[3]);
+            Assert.Contains(wav.Skip(44), b => b != 0);
+        }
+    }
+
+    [Fact]
+    public void AudioAssets_AllRequiredFiles_ExistAndAreNonEmptyInOutputDirectory()
+    {
+        string audioDir = Path.Combine(AppContext.BaseDirectory, "assets", "audio");
+
+        foreach (string fileName in AudioManager.RequiredAudioFiles)
+        {
+            string fullPath = Path.Combine(audioDir, fileName);
+            Assert.True(File.Exists(fullPath), $"Missing audio asset: {fullPath}");
+            Assert.True(new FileInfo(fullPath).Length > 0, $"Empty audio asset: {fullPath}");
+        }
+    }
+
+    [Fact]
+    public void AudioManager_SyncStateAcrossEntryAndEscapeCutscenes_DoesNotThrowHeadlessly()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        context.Cutscene.IsEnabled = true;
+        manager.Initialize(context);
+
+        context.Cutscene.BeginEntry(context.PlayerPosition);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EntryDriveDurationSeconds);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EntryWalkDurationSeconds);
+        manager.SyncState(context);
+
+        context.Cutscene.BeginEscape(context.PlayerPosition);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EscapeBoardDurationSeconds);
+        manager.SyncState(context);
+        context.Cutscene.Update(HeistCutsceneController.EscapeDriveDurationSeconds);
+        manager.SyncState(context);
+    }
+
+    [Fact]
+    public void AudioManager_SyncStateAcrossKeypadHackAndVaultDoorOpen_DoesNotThrowHeadlessly()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        var door = new ShadowHeist.HeistWorld.Interactables.VaultDoor("vault_door", new System.Numerics.Vector2(100f, 100f));
+        var keypad = new ShadowHeist.HeistWorld.Interactables.KeypadTerminal("vault_keypad", new System.Numerics.Vector2(100f, 120f), door.Id);
+        context.Interactables.Add(door);
+        context.Interactables.Add(keypad);
+        context.PlayerPosition = keypad.Position;
+        manager.Initialize(context);
+
+        keypad.Hold(0.5f, context, context.EventBus);
+        manager.SyncState(context);
+        keypad.Release();
+        manager.SyncState(context);
+
+        keypad.Hold(ShadowHeist.HeistWorld.Interactables.KeypadTerminal.HackDurationSeconds, context, context.EventBus);
+        manager.SyncState(context);
+
+        context.PlayerPosition = door.Position;
+        door.OnInteract(context, context.EventBus);
+        manager.SyncState(context);
+
+        Assert.Contains(SoundCue.HackActive, manager.TriggeredCues);
+        Assert.Contains(SoundCue.HackActive, manager.StoppedCues);
+        Assert.Contains(SoundCue.HackComplete, manager.TriggeredCues);
+        Assert.Contains(SoundCue.VaultDoorOpen, manager.TriggeredCues);
+    }
+
+    [Fact]
+    public void AudioManager_NoiseAndEmpRouting_RoutesGadgetsIgnoresUnknownAndKeepsGaitForFootstepsOnly()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        manager.Initialize(context);
+
+        context.UpdateAll(0.5f);
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(50f, 50f), 120f, "DebugClickNoise"));
+        Assert.Empty(manager.TriggeredCues);
+
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(60f, 60f), 280f, "Gadget:Coin", NoiseCategory.Distraction));
+        Assert.Equal(SoundCue.CoinToss, manager.TriggeredCues[^1]);
+        Assert.True(manager.IsNextStepLeft);
+
+        context.EventBus.Publish(new EmpDetonatedEvent(new Vector2(80f, 80f), 220f, 6f));
+        Assert.Equal(SoundCue.EmpBlast, manager.TriggeredCues[^1]);
+        Assert.True(manager.IsNextStepLeft);
+
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(90f, 90f), 220f, "BrokenGlass:glass_1"));
+        Assert.Equal(SoundCue.GlassCrunch, manager.TriggeredCues[^1]);
+        Assert.Equal(1.0f, manager.LastPlayedPitch);
+        Assert.True(manager.IsNextStepLeft);
+
+        context.UpdateAll(0.5f);
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(100f, 100f), 120f, "PlayerFootstep:Walk"));
+        Assert.Equal(SoundCue.WalkStep, manager.TriggeredCues[^1]);
+        Assert.False(manager.IsNextStepLeft);
+        Assert.NotNull(CueSoundBank.ResolveExistingPath("coin_toss.wav"));
+    }
+
+    [Fact]
+    public void CutsceneAudioTracker_WhenEntryCutsceneIsSkipped_StopsEntryCarCues()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        context.Cutscene.IsEnabled = true;
+        manager.Initialize(context);
+
+        context.Cutscene.BeginEntry(context.PlayerPosition);
+        manager.SyncState(context);
+        context.Cutscene.SkipEntry();
+        manager.SyncState(context);
+
+        Assert.Contains(SoundCue.CarArrive, manager.StoppedCues);
+        Assert.Contains(SoundCue.CarDoorOpen, manager.StoppedCues);
     }
 }
