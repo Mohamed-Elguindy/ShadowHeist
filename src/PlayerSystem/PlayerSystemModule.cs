@@ -1,6 +1,7 @@
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
+using ShadowHeist.PlayerSystem.Gadgets;
 using ShadowHeist.PlayerSystem.Input;
 using ShadowHeist.PlayerSystem.Inventory;
 using ShadowHeist.PlayerSystem.Rendering;
@@ -10,23 +11,21 @@ namespace ShadowHeist.PlayerSystem;
 
 /// <summary>
 /// Owned by: Mahmoud (ShadowHeist.PlayerSystem)
-/// Manages player input, stance FSM, inventory weight slowdown, movement, footstep noise events, and 3D character rendering.
+/// Manages player input, stance FSM, inventory weight slowdown, gadgets, movement, footstep noise events, and 3D character rendering.
 /// </summary>
 public sealed class PlayerSystemModule : IGameSystem, IDisposable
 {
-    private const string LootCrateNoisePrefix = "LootCrate:";
-    private const string FallbackLootIdPrefix = "loot_";
-
     private readonly IInputProvider _input;
     private readonly PlayerSoundRippleRenderer _rippleRenderer = new();
+    private readonly Gadget3DVfxRenderer _gadgetVfx = new();
     private readonly SprintStamina _stamina = new();
     private readonly PlayerInventory _inventory = new();
-    private readonly Queue<string> _pendingLootCrateIds = new();
+    private readonly PlayerGadgetLoadout _gadgets = new();
     private Player _player = null!;
     private PlayerRenderer? _renderer;
-    private int _syncedStolenCash;
 
     public PlayerInventory Inventory => _inventory;
+    public PlayerGadgetLoadout Gadgets => _gadgets;
 
     public PlayerSystemModule(IInputProvider? input = null)
     {
@@ -37,14 +36,14 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     {
         _stamina.Reset();
         _inventory.Clear();
-        _pendingLootCrateIds.Clear();
-        _syncedStolenCash = 0;
+        _gadgets.Reset();
+        _gadgetVfx.Reset();
 
         _player = new Player(context.PlayerPosition);
         _renderer ??= new PlayerRenderer();
         _renderer.Load(context.Models);
         _rippleRenderer.SubscribeEvents(context.EventBus);
-        context.EventBus.Subscribe<NoiseEmittedEvent>(OnNoiseEmitted);
+        context.EventBus.Subscribe<NoiseEmittedEvent>(_inventory.TrackLootCrateNoise);
 
         context.PlayerRotationDegrees = _player.RotationDegrees;
         context.IsPlayerSneaking = _player.CurrentStance is SneakStance;
@@ -53,6 +52,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     public void Update(float deltaTime, GameContext context)
     {
         _rippleRenderer.Update(deltaTime);
+        _gadgetVfx.Update(deltaTime);
         if (context.Cutscene.IsBlockingPlayerControl)
         {
             System.Numerics.Vector2 animatedPosition = context.Cutscene.ResolvePlayerPosition(_player.Position);
@@ -65,11 +65,16 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
             return;
         }
 
-        SyncInventoryWithContextCash(context.StolenCash);
+        _inventory.SyncWithStolenCash(context.StolenCash);
 
         PlayerInputCommand input = ReadPlayerInput(context);
         context.CurrentInput = input;
+        _gadgets.HandleInput(input.GadgetCommand);
+        _gadgets.Update(deltaTime);
+
         _player.Update(input, deltaTime, context.Walls, context.EventBus, _inventory.MovementSpeedMultiplier);
+        HandleGadgetUse(input, context);
+
         _stamina.Update(deltaTime, _player.CurrentStance is SprintStance && input.MoveDirection != System.Numerics.Vector2.Zero);
         _renderer?.UpdateAnimation(_player.Position, deltaTime);
 
@@ -81,6 +86,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     public void Draw(GameContext context)
     {
         _rippleRenderer.Draw(context);
+        _gadgetVfx.Draw(_gadgets.Emp, context.ElapsedSeconds);
         PlayerAim3DRenderer.Draw(context);
         _renderer?.Draw(_player, context);
     }
@@ -96,6 +102,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
 
         SprintBarRenderer.Draw(_stamina.Ratio, _stamina.IsOnCooldown);
         InventoryHudRenderer.Draw(_inventory.Count, _inventory.TotalWeightKg, _inventory.MovementSpeedMultiplier);
+        GadgetHudRenderer.Draw(_gadgets);
     }
 
     public void Dispose()
@@ -120,47 +127,26 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
         return input;
     }
 
-    private void OnNoiseEmitted(NoiseEmittedEvent evt)
+    private void HandleGadgetUse(PlayerInputCommand input, GameContext context)
     {
-        if (!evt.SourceName.StartsWith(LootCrateNoisePrefix, StringComparison.Ordinal))
+        if (!input.IsUseGadgetPressed)
         {
             return;
         }
 
-        string crateId = evt.SourceName[LootCrateNoisePrefix.Length..];
-        if (!string.IsNullOrWhiteSpace(crateId))
-        {
-            _pendingLootCrateIds.Enqueue(crateId);
-        }
-    }
+        IGadget? usedGadget = _gadgets.TryUseActiveGadget(
+            _player.Position,
+            input.AimWorldPosition,
+            context.Walls,
+            context.EventBus);
 
-    private void SyncInventoryWithContextCash(int currentStolenCash)
-    {
-        if (currentStolenCash <= _syncedStolenCash)
+        if (usedGadget is CoinGadget coin)
         {
-            return;
+            _gadgetVfx.RecordCoinThrow(coin.LastThrowOrigin, coin.LastLandingPoint);
         }
-
-        int gainedCash = currentStolenCash - _syncedStolenCash;
-        if (_pendingLootCrateIds.Count > 1)
+        else if (usedGadget is EmpGadget emp)
         {
-            int splitCount = _pendingLootCrateIds.Count;
-            int cashPerCrate = gainedCash / splitCount;
-            int remainder = gainedCash % splitCount;
-            while (_pendingLootCrateIds.Count > 0)
-            {
-                int share = cashPerCrate + (_pendingLootCrateIds.Count == 1 ? remainder : 0);
-                _inventory.TryAddCashLoot(_pendingLootCrateIds.Dequeue(), share);
-            }
+            _gadgetVfx.RecordEmpThrow(emp.LastThrowOrigin, emp.LastLandingPoint, emp.EmpRadius);
         }
-        else
-        {
-            string lootId = _pendingLootCrateIds.Count == 1
-                ? _pendingLootCrateIds.Dequeue()
-                : $"{FallbackLootIdPrefix}{_inventory.Count + 1}";
-            _inventory.TryAddCashLoot(lootId, gainedCash);
-        }
-
-        _syncedStolenCash = currentStolenCash;
     }
 }
