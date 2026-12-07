@@ -6,7 +6,7 @@ using ShadowHeist.Core.Interfaces;
 namespace ShadowHeist.PlayerSystem.Gadgets;
 
 /// <summary>
-/// Thrown EMP grenade gadget that lands along the aim trajectory and temporarily disables powered devices across any map.
+/// Thrown EMP grenade gadget that detonates at its wall-clipped landing point and disables powered security devices within EmpRadius.
 /// </summary>
 public sealed class EmpGadget : IGadget
 {
@@ -15,12 +15,9 @@ public sealed class EmpGadget : IGadget
     public const float DefaultEmpRadius = 220f;
     public const float DefaultDisableDurationSeconds = 6f;
 
-    private const string AllPowerGroupId = "all";
     private const float GrenadeCollisionRadius = 10f;
 
-    private readonly Dictionary<string, bool> _externalPowerStates = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<RectangleBounds>? _walls;
-    private bool _isEmittingPowerEvent;
 
     public string Name => "EMP";
     public int RemainingCharges { get; private set; }
@@ -46,24 +43,6 @@ public sealed class EmpGadget : IGadget
 
     public void SetWalls(IReadOnlyList<RectangleBounds>? walls) => _walls = walls;
 
-    public void ObserveExternalPowerEvent(PowerStateChangedEvent evt)
-    {
-        if (_isEmittingPowerEvent || string.IsNullOrWhiteSpace(evt.TargetGroupId))
-        {
-            return;
-        }
-
-        if (string.Equals(evt.TargetGroupId, AllPowerGroupId, StringComparison.OrdinalIgnoreCase))
-        {
-            foreach (string key in _externalPowerStates.Keys.ToList())
-            {
-                _externalPowerStates[key] = evt.IsPowered;
-            }
-        }
-
-        _externalPowerStates[evt.TargetGroupId] = evt.IsPowered;
-    }
-
     public bool TryUse(Vector2 origin, Vector2 target, GameEventBus eventBus)
     {
         ArgumentNullException.ThrowIfNull(eventBus);
@@ -81,58 +60,19 @@ public sealed class EmpGadget : IGadget
             GrenadeCollisionRadius,
             _walls);
         ActiveRemainingSeconds = DisableDurationSeconds;
-        PublishManagedPowerEvent(eventBus, AllPowerGroupId, isPowered: false);
+        eventBus.Publish(new EmpDetonatedEvent(LastLandingPoint, EmpRadius, DisableDurationSeconds));
         return true;
     }
 
-    public void Update(float deltaTime, GameEventBus eventBus)
+    public void Update(float deltaTime)
     {
-        ArgumentNullException.ThrowIfNull(eventBus);
         if (ActiveRemainingSeconds <= 0f || deltaTime <= 0f)
         {
             return;
         }
 
         ActiveRemainingSeconds = MathF.Max(0f, ActiveRemainingSeconds - deltaTime);
-        if (ActiveRemainingSeconds <= 0f)
-        {
-            RestoreNonOverriddenPowerStates(eventBus);
-        }
     }
 
-    public void ClearExternalStates()
-    {
-        ActiveRemainingSeconds = 0f;
-        _externalPowerStates.Clear();
-    }
-
-    private void RestoreNonOverriddenPowerStates(GameEventBus eventBus)
-    {
-        if (_externalPowerStates.TryGetValue(AllPowerGroupId, out bool allExternalState) && !allExternalState)
-        {
-            return;
-        }
-
-        PublishManagedPowerEvent(eventBus, AllPowerGroupId, isPowered: true);
-        foreach ((string groupId, bool isPowered) in _externalPowerStates)
-        {
-            if (!isPowered && !string.Equals(groupId, AllPowerGroupId, StringComparison.OrdinalIgnoreCase))
-            {
-                PublishManagedPowerEvent(eventBus, groupId, isPowered: false);
-            }
-        }
-    }
-
-    private void PublishManagedPowerEvent(GameEventBus eventBus, string targetGroupId, bool isPowered)
-    {
-        _isEmittingPowerEvent = true;
-        try
-        {
-            eventBus.Publish(new PowerStateChangedEvent(targetGroupId, isPowered));
-        }
-        finally
-        {
-            _isEmittingPowerEvent = false;
-        }
-    }
+    public void ClearExternalStates() => ActiveRemainingSeconds = 0f;
 }
