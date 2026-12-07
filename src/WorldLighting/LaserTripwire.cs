@@ -17,7 +17,9 @@ public sealed class LaserTripwire
     public Vector2 Origin { get; }
     public Vector2 Direction { get; }
     public float MaxLength { get; }
-    public bool IsActive { get; set; } = true;
+    public bool IsPowered { get; set; } = true;
+    public float EmpDisabledRemainingSeconds { get; private set; }
+    public bool IsActive { get => IsPowered && EmpDisabledRemainingSeconds <= 0f; set => IsPowered = value; }
     public Vector2 BeamEnd { get; private set; }
     public bool HasTriggeredAlarm { get; private set; }
 
@@ -59,10 +61,37 @@ public sealed class LaserTripwire
         _previousActorPosition = context.PlayerPosition;
     }
 
+    public void UpdateEmpTimer(float deltaTime)
+    {
+        if (EmpDisabledRemainingSeconds > 0f && deltaTime > 0f)
+        {
+            EmpDisabledRemainingSeconds = MathF.Max(0f, EmpDisabledRemainingSeconds - deltaTime);
+        }
+    }
+
+    public bool TryApplyEmp(Vector2 empOrigin, float empRadius, float durationSeconds)
+    {
+        if (empRadius <= 0f || durationSeconds <= 0f)
+        {
+            return false;
+        }
+
+        Vector2 closestPoint = ClosestPointOnSegment(empOrigin, Origin, BeamEnd);
+        if (Vector2.DistanceSquared(empOrigin, closestPoint) > empRadius * empRadius)
+        {
+            return false;
+        }
+
+        EmpDisabledRemainingSeconds = MathF.Max(EmpDisabledRemainingSeconds, durationSeconds);
+        BeamEnd = Origin;
+        return true;
+    }
+
     public void Reset()
     {
         HasTriggeredAlarm = false;
-        IsActive = true;
+        IsPowered = true;
+        EmpDisabledRemainingSeconds = 0f;
         BeamEnd = Origin;
         _previousActorPosition = null;
     }
