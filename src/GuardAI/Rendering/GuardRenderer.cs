@@ -65,7 +65,10 @@ public sealed class GuardRenderer : IDisposable
 
         foreach (Guard guard in guards)
         {
-            DrawGuardVisionCone(guard, visionBlockers, context.IsAlarmTriggered, context.ElapsedSeconds);
+            if (!guard.IsStunned)
+            {
+                DrawGuardVisionCone(guard, visionBlockers, context.IsAlarmTriggered, context.AreLobbyLightsPowered, context.ElapsedSeconds);
+            }
             GuardDetectionBadge3DRenderer.DrawProximityCircle(guard, context.IsAlarmTriggered);
 
             if (_guardRig is not CharacterRig guardRig)
@@ -88,6 +91,7 @@ public sealed class GuardRenderer : IDisposable
         Guard guard,
         IReadOnlyList<RectangleBounds> visionBlockers,
         bool alarmActive,
+        bool areLightsPowered,
         float elapsedSeconds)
     {
         bool isAlertCone = alarmActive || guard.CurrentState.StateName == "Alert";
@@ -97,7 +101,7 @@ public sealed class GuardRenderer : IDisposable
             guard.RotationDegrees,
             visionBlockers,
             fovDegrees: GuardSensorHelper.ResolveHalfAngleDegrees(isAlertCone) * FullConeFovScale,
-            maxDistance: GuardSensorHelper.ResolveVisionRange(isAlertCone),
+            maxDistance: GuardSensorHelper.ResolveVisionRange(isAlertCone, areLightsPowered),
             rayCount: Viewport3DConfig.VisionRayCount);
 
         VisionCone3DRenderer.DrawProjectedVisionPolygon(cone, groundY: VisionConeGroundY, sourceY: VisionConeSourceY, fill, edge);

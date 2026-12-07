@@ -6,12 +6,13 @@ using ShadowHeist.PlayerSystem.Input;
 using ShadowHeist.PlayerSystem.Inventory;
 using ShadowHeist.PlayerSystem.Rendering;
 using ShadowHeist.PlayerSystem.Stances;
+using ShadowHeist.WorldLighting;
 
 namespace ShadowHeist.PlayerSystem;
 
 /// <summary>
 /// Owned by: Mahmoud (ShadowHeist.PlayerSystem)
-/// Manages player input, stance FSM, inventory weight slowdown, gadgets, movement, footstep noise events, and 3D character rendering.
+/// Manages player input, stance FSM, inventory weight slowdown, gadgets, SuppressedPistol, movement, noise events, and 3D rendering.
 /// </summary>
 public sealed class PlayerSystemModule : IGameSystem, IDisposable
 {
@@ -19,14 +20,19 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     private readonly PlayerSoundRippleRenderer _rippleRenderer = new();
     private readonly Gadget3DVfxRenderer _gadgetVfx = new();
     private readonly GadgetHudRenderer _gadgetHud = new();
+    private readonly PistolTracer3DRenderer _tracerRenderer = new();
     private readonly SprintStamina _stamina = new();
     private readonly PlayerInventory _inventory = new();
     private readonly PlayerGadgetLoadout _gadgets = new();
+    private SuppressedPistol _pistol = new();
+    private IReadOnlyList<System.Numerics.Vector2> _mapLampTargets = Array.Empty<System.Numerics.Vector2>();
+    private IReadOnlyList<System.Numerics.Vector2>? _lightTargets;
     private Player _player = null!;
     private PlayerRenderer? _renderer;
 
     public PlayerInventory Inventory => _inventory;
     public PlayerGadgetLoadout Gadgets => _gadgets;
+    public SuppressedPistol Pistol => _pistol;
 
     public PlayerSystemModule(IInputProvider? input = null)
     {
@@ -39,6 +45,10 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
         _inventory.Clear();
         _gadgets.Reset();
         _gadgetVfx.Reset();
+        _pistol = new SuppressedPistol();
+        _tracerRenderer.Reset();
+        _mapLampTargets = MapLoader.LoadLampPositionsFromFile(context.SelectedMapPath);
+        _lightTargets = null;
 
         _player = new Player(context.PlayerPosition);
         _renderer ??= new PlayerRenderer();
@@ -55,6 +65,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     {
         _rippleRenderer.Update(deltaTime);
         _gadgetVfx.Update(deltaTime);
+        _tracerRenderer.Update(deltaTime);
         if (context.Cutscene.IsBlockingPlayerControl)
         {
             System.Numerics.Vector2 animatedPosition = context.Cutscene.ResolvePlayerPosition(_player.Position);
@@ -76,6 +87,10 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
 
         _player.Update(input, deltaTime, context.Walls, context.EventBus, _inventory.MovementSpeedMultiplier);
         HandleGadgetUse(input, context);
+        if (input.IsFirePistolPressed)
+        {
+            FireSuppressedPistol(input, context);
+        }
 
         _stamina.Update(deltaTime, _player.CurrentStance is SprintStance && input.MoveDirection != System.Numerics.Vector2.Zero);
         _renderer?.UpdateAnimation(_player.Position, deltaTime);
@@ -89,6 +104,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
     {
         _rippleRenderer.Draw(context);
         _gadgetVfx.Draw(_gadgets.Emp, context.ElapsedSeconds);
+        _tracerRenderer.Draw();
         PlayerAim3DRenderer.Draw(context);
         _renderer?.Draw(_player, context);
     }
@@ -105,6 +121,7 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
         SprintBarRenderer.Draw(_stamina.Ratio, _stamina.IsOnCooldown);
         InventoryHudRenderer.Draw(_inventory.Count, _inventory.TotalWeightKg, _inventory.MovementSpeedMultiplier);
         _gadgetHud.Draw(_gadgets);
+        PistolHudRenderer.Draw(_pistol.RemainingCharges, _pistol.MaxRounds);
     }
 
     public void Dispose()
@@ -129,6 +146,20 @@ public sealed class PlayerSystemModule : IGameSystem, IDisposable
 
         return input;
     }
+
+    private void FireSuppressedPistol(PlayerInputCommand input, GameContext context)
+    {
+        IReadOnlyList<System.Numerics.Vector2> targets = EnsureLightTargets(context);
+        _pistol.SetEnvironment(context.Walls, targets);
+        _pistol.FacingDegrees = _player.RotationDegrees;
+        if (_pistol.TryUse(_player.Position, input.AimWorldPosition, context.EventBus))
+        {
+            _tracerRenderer.RecordShot(_pistol.LastShotOrigin, _pistol.LastShotEnd, _pistol.LastShotDisabledLight);
+        }
+    }
+
+    private IReadOnlyList<System.Numerics.Vector2> EnsureLightTargets(GameContext context) =>
+        _lightTargets ??= SuppressedPistol.ResolveLevelLightTargets(context, _mapLampTargets);
 
     private void HandleGadgetUse(PlayerInputCommand input, GameContext context)
     {

@@ -9,6 +9,7 @@ public sealed class LaserTripwire
     public const float DefaultMaxLaserLength = 1280f;
     private const float SegmentLengthEpsilon = 0.0001f;
     private const float MaxContinuousStepDistance = 96f;
+    private const float EmitterHitRadius = 18f;
     private const string AlarmReasonPrefix = "LaserTripwire:";
 
     private Vector2? _previousActorPosition;
@@ -83,6 +84,18 @@ public sealed class LaserTripwire
         }
 
         EmpDisabledRemainingSeconds = MathF.Max(EmpDisabledRemainingSeconds, durationSeconds);
+        BeamEnd = Origin;
+        return true;
+    }
+
+    public bool TryDisableFromShot(Vector2 shotOrigin, Vector2 shotEnd)
+    {
+        if (!IsPowered || !Geometry2D.IsPointNearSegment(Origin, shotOrigin, shotEnd, EmitterHitRadius))
+        {
+            return false;
+        }
+
+        IsPowered = false;
         BeamEnd = Origin;
         return true;
     }
