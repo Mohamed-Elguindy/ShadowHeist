@@ -80,6 +80,19 @@ public static class CollisionHelper
         IReadOnlyList<RectangleBounds> walls) =>
         VisionRaycaster.FindClosestWallHitDistance(origin, rayDirection, maxDistance, walls);
 
+    public static IReadOnlyList<RectangleBounds> FilterVisionBlockingWalls(
+        IReadOnlyList<RectangleBounds> allWalls,
+        IReadOnlyList<MapPropObstacle>? waistHighObstacles)
+    {
+        if (waistHighObstacles is not { Count: > 0 })
+        {
+            return allWalls;
+        }
+
+        var obstacleSet = waistHighObstacles.Select(obstacle => obstacle.ToBounds()).ToHashSet();
+        return allWalls.Where(wall => !obstacleSet.Contains(wall)).ToList();
+    }
+
     private static bool IsInvalidInput(float actorRadius, RectangleBounds wall) =>
         actorRadius <= 0f || wall.Width <= 0f || wall.Height <= 0f;
 

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Raylib_cs;
 using ShadowHeist.Core;
-using ShadowHeist.Core.Rendering3D;
 
 namespace ShadowHeist.WorldLighting.Rendering;
 
@@ -50,40 +49,41 @@ public sealed class ShadowMood3DRenderer
         ShadowLightingController lightingController,
         IReadOnlyList<RectangleBounds> architecturalWalls,
         IReadOnlyList<Vector2> keypadPositions,
-        float elapsedSeconds)
+        float elapsedSeconds,
+        LevelVisualProfile? profile = null)
     {
+        LevelVisualProfile activeProfile = profile ?? LevelVisualProfile.Bank;
         Rlgl.DisableDepthMask();
-        DrawZoneDarknessVeils(lightingController);
+        DrawZoneDarknessVeils(lightingController, activeProfile.VaultShadowZone);
         DrawWallAmbientShadowSkirts(architecturalWalls);
         DrawEmissiveKeypadAccents(lightingController, keypadPositions, elapsedSeconds);
         Rlgl.EnableDepthMask();
     }
 
-    private static void DrawZoneDarknessVeils(ShadowLightingController controller)
+    private static void DrawZoneDarknessVeils(ShadowLightingController controller, RectangleBounds vaultZone)
     {
         byte floorAlpha = (byte)Math.Clamp(controller.AmbientDarknessIntensity * MaxFloorVeilAlpha, 0f, MaxFloorVeilAlpha);
         var floorCenter = new Vector3(
-            Viewport3DConfig.MapWidth * HalfScale,
+            Core.Rendering3D.Viewport3DConfig.MapWidth * HalfScale,
             FloorShadowVeilElevationY,
-            Viewport3DConfig.MapHeight * HalfScale);
+            Core.Rendering3D.Viewport3DConfig.MapHeight * HalfScale);
 
         Raylib.DrawCube(
             floorCenter,
-            Viewport3DConfig.MapWidth,
+            Core.Rendering3D.Viewport3DConfig.MapWidth,
             FloorShadowVeilHeight,
-            Viewport3DConfig.MapHeight,
+            Core.Rendering3D.Viewport3DConfig.MapHeight,
             WithAlpha(FloorVeilBaseColor, floorAlpha));
 
-        Vector2 vaultCenter2D = (Viewport3DConfig.VaultZoneMin + Viewport3DConfig.VaultZoneMax) * HalfScale;
-        Vector2 vaultSize2D = Viewport3DConfig.VaultZoneMax - Viewport3DConfig.VaultZoneMin;
+        Vector2 vaultCenter2D = vaultZone.Center;
         float vaultDarkness = controller.GetZoneDarkness(vaultCenter2D);
         byte vaultAlpha = (byte)Math.Clamp(vaultDarkness * MaxVaultFloorAlpha, 0f, MaxVaultFloorAlpha);
 
         Raylib.DrawCube(
             new Vector3(vaultCenter2D.X, VaultFloorVeilElevationY, vaultCenter2D.Y),
-            vaultSize2D.X,
+            vaultZone.Width,
             FloorShadowVeilHeight,
-            vaultSize2D.Y,
+            vaultZone.Height,
             WithAlpha(VaultVeilBaseColor, vaultAlpha));
 
         if (controller.EmergencyPulseIntensity > 0f)
@@ -91,9 +91,9 @@ public sealed class ShadowMood3DRenderer
             byte emergencyAlpha = (byte)Math.Clamp(controller.EmergencyPulseIntensity * MaxEmergencyVeilAlpha, 0f, MaxEmergencyVeilAlpha);
             Raylib.DrawCube(
                 floorCenter,
-                Viewport3DConfig.MapWidth,
+                Core.Rendering3D.Viewport3DConfig.MapWidth,
                 FloorShadowVeilHeight,
-                Viewport3DConfig.MapHeight,
+                Core.Rendering3D.Viewport3DConfig.MapHeight,
                 WithAlpha(EmergencyVeilBaseColor, emergencyAlpha));
         }
     }

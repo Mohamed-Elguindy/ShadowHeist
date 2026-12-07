@@ -10,10 +10,12 @@ public static class MapLoader
     private const string DefaultHallLaserId = "laser_hall";
     private const string DefaultCorridorGlassId = "glass_corridor_east";
     private const string DefaultLobbyGlassId = "glass_lobby_south";
+    private const string LampObstacleKind = "lamp";
     private const int DefaultTileSize = 64;
     private const int DefaultGridWidth = 20;
     private const int DefaultGridHeight = 12;
     private const float OuterWallThickness = 32f;
+    private const float CenterHalfFactor = 0.5f;
 
     private static readonly Vector2 DefaultPlayerSpawn = new(128f, 640f);
     private static readonly RectangleBounds DefaultGetawayZone = HeistConstants.DefaultGetawayZone;
@@ -35,13 +37,37 @@ public static class MapLoader
 
     public static LevelMapData LoadFromFile(string filePath, GameContext context)
     {
-        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        string json = ResolveExistingPath(filePath) is string existingPath
+            ? File.ReadAllText(existingPath)
+            : string.Empty;
+        return LoadFromJson(json, context);
+    }
+
+    public static IReadOnlyList<Vector2> LoadLampPositionsFromFile(string? filePath)
+    {
+        if (ResolveExistingPath(filePath) is not string existingPath)
         {
-            return LoadFromJson(string.Empty, context);
+            return Array.Empty<Vector2>();
         }
 
-        string json = File.ReadAllText(filePath);
-        return LoadFromJson(json, context);
+        LevelMapDto? dto = JsonSerializer.Deserialize<LevelMapDto>(File.ReadAllText(existingPath), SerializerOptions);
+        if (dto?.Obstacles is null)
+        {
+            return Array.Empty<Vector2>();
+        }
+
+        return dto.Obstacles
+            .Where(o => string.Equals(o.Kind, LampObstacleKind, StringComparison.OrdinalIgnoreCase))
+            .Select(o => new Vector2(o.X + (o.Width * CenterHalfFactor), o.Y + (o.Height * CenterHalfFactor)))
+            .ToArray();
+    }
+
+    private static string? ResolveExistingPath(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return null;
+        if (File.Exists(filePath)) return filePath;
+        string baseRelative = Path.Combine(AppContext.BaseDirectory, filePath);
+        return File.Exists(baseRelative) ? baseRelative : null;
     }
 
     public static LevelMapData LoadFromJson(string json, GameContext context)
@@ -72,27 +98,14 @@ public static class MapLoader
         List<GlassHazardSpawnData> glassHazards = BuildGlassHazards(dto?.GlassHazards);
 
         return new LevelMapData(
-            levelName,
-            tileSize,
-            gridWidth,
-            gridHeight,
-            playerSpawn,
-            getawayZone,
-            walls,
-            obstacles,
-            interactables,
-            guards,
-            lasers,
-            glassHazards);
+            levelName, tileSize, gridWidth, gridHeight, playerSpawn,
+            getawayZone, walls, obstacles, interactables, guards, lasers, glassHazards);
     }
 
     private static RectangleBounds ResolveGetawayZone(RectangleBounds? zone) =>
         zone is { Width: > 0f, Height: > 0f } validZone ? validZone : DefaultGetawayZone;
 
-    private static List<RectangleBounds> BuildWalls(
-        List<RectangleBounds>? wallDtos,
-        float mapPixelWidth,
-        float mapPixelHeight)
+    private static List<RectangleBounds> BuildWalls(List<RectangleBounds>? wallDtos, float mapPixelWidth, float mapPixelHeight)
     {
         List<RectangleBounds> customWalls = ParseCustomWalls(wallDtos);
         return customWalls.Count > 0 ? customWalls : BuildDefaultBankWalls(mapPixelWidth, mapPixelHeight);
@@ -169,10 +182,7 @@ public static class MapLoader
         context.Walls.AddRange(mapData.Walls);
         if (mapData.Obstacles is not null)
         {
-            foreach (MapPropObstacle obstacle in mapData.Obstacles)
-            {
-                context.Walls.Add(obstacle.ToBounds());
-            }
+            context.Walls.AddRange(mapData.Obstacles.Select(o => o.ToBounds()));
         }
     }
 }

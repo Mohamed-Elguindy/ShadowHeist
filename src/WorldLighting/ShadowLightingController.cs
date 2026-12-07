@@ -20,14 +20,28 @@ public sealed class ShadowLightingController
     private const float AlarmPulseBase = 0.5f;
     private const float AlarmPulseAmplitude = 0.5f;
 
+    private static readonly RectangleBounds DefaultBankVaultZone = new(
+        Viewport3DConfig.VaultZoneMin.X,
+        Viewport3DConfig.VaultZoneMin.Y,
+        Viewport3DConfig.VaultZoneMax.X - Viewport3DConfig.VaultZoneMin.X,
+        Viewport3DConfig.VaultZoneMax.Y - Viewport3DConfig.VaultZoneMin.Y);
+
+    private RectangleBounds _vaultZone = DefaultBankVaultZone;
+    private IReadOnlyList<Vector2> _lampPositions = Viewport3DConfig.WarmLampPositions;
+
     public bool IsMainPowerOnline { get; private set; } = true;
     public float AmbientDarknessIntensity { get; private set; } = DefaultPoweredDarkness;
     public float EmergencyPulseIntensity { get; private set; }
 
-    public void SetPowerState(bool isPowered)
+    public void ConfigureLevel(RectangleBounds vaultZone, IReadOnlyList<Vector2> warmLampPositions)
     {
-        IsMainPowerOnline = isPowered;
+        ArgumentNullException.ThrowIfNull(warmLampPositions);
+        _vaultZone = vaultZone;
+        _lampPositions = warmLampPositions;
     }
+
+    public void SetPowerState(bool isPowered) =>
+        IsMainPowerOnline = isPowered;
 
     public void Update(float deltaTime, GameContext context)
     {
@@ -68,17 +82,17 @@ public sealed class ShadowLightingController
         EmergencyPulseIntensity = 0f;
     }
 
-    private static bool IsInsideVaultZone(Vector2 position) =>
-        position.X >= Viewport3DConfig.VaultZoneMin.X &&
-        position.X <= Viewport3DConfig.VaultZoneMax.X &&
-        position.Y >= Viewport3DConfig.VaultZoneMin.Y &&
-        position.Y <= Viewport3DConfig.VaultZoneMax.Y;
+    private bool IsInsideVaultZone(Vector2 position) =>
+        position.X >= _vaultZone.X &&
+        position.X <= _vaultZone.X + _vaultZone.Width &&
+        position.Y >= _vaultZone.Y &&
+        position.Y <= _vaultZone.Y + _vaultZone.Height;
 
-    private static float ComputeLampIlluminationReduction(Vector2 position)
+    private float ComputeLampIlluminationReduction(Vector2 position)
     {
         float strongestReduction = 0f;
 
-        foreach (Vector2 lampPosition in Viewport3DConfig.WarmLampPositions)
+        foreach (Vector2 lampPosition in _lampPositions)
         {
             float distance = Vector2.Distance(position, lampPosition);
             if (distance >= LampLightInfluenceRadius)

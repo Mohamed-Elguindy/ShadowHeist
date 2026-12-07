@@ -162,6 +162,22 @@ public sealed class SuppressedPistolTests
     }
 
     [Fact]
+    public void SuppressedPistol_DoesNotHitLampBeyondMaxRange()
+    {
+        using var context = new GameContext();
+        context.InitializeAll();
+        var lampBeyondRange = new Vector2(510f, 150f);
+
+        var pistol = new SuppressedPistol(initialRounds: 1, maxRange: 400f);
+        pistol.SetEnvironment(Array.Empty<RectangleBounds>(), new[] { lampBeyondRange });
+
+        Assert.True(pistol.TryUse(new Vector2(100f, 150f), lampBeyondRange, context.EventBus));
+        Assert.False(pistol.LastShotDisabledLight);
+        Assert.Equal(500f, pistol.LastShotEnd.X, FloatTolerance);
+        Assert.True(context.AreLobbyLightsPowered);
+    }
+
+    [Fact]
     public void SuppressedPistol_WithZeroInitialRounds_CannotFireOrEmitNoiseAsIGadget()
     {
         var eventBus = new GameEventBus();

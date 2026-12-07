@@ -27,7 +27,7 @@ public static class LevelCatalog
         new LevelDescriptor(
             Id: "level2_penthouse",
             Title: "Level 2: High-Rise Penthouse",
-            Subtitle: "Multi-Room Security Sweep (Uses Level 1 Until Map Added)",
+            Subtitle: "Multi-Room Security Sweep, $500,000 Target",
             MapPath: HeistConstants.PenthouseMapPath)
     ];
 }

@@ -10,7 +10,7 @@ namespace ShadowHeist.PlayerSystem.Rendering;
 public static class PistolHudRenderer
 {
     private const int MarginLeft = 20;
-    private const int BottomOffset = 74;
+    private const int BottomOffset = 134;
     private const int BoxHeight = 32;
     private const int HorizontalPadding = 12;
     private const int FontSize = 14;
