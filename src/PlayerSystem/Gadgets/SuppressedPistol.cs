@@ -75,7 +75,7 @@ public sealed class SuppressedPistol : IGadget
         Vector2 direction = ResolveShotDirection(origin, target);
         Vector2 endPoint = ResolveShotEnd(origin, direction, out bool hitLight);
         RecordShot(origin, endPoint, hitLight);
-        PublishShotEvents(origin, hitLight, eventBus);
+        PublishShotEvents(origin, endPoint, hitLight, eventBus);
         return true;
     }
 
@@ -98,17 +98,13 @@ public sealed class SuppressedPistol : IGadget
         LastShotDisabledLight = hitLight;
     }
 
-    private void PublishShotEvents(Vector2 origin, bool hitLight, GameEventBus eventBus)
+    private void PublishShotEvents(Vector2 origin, Vector2 endPoint, bool hitLight, GameEventBus eventBus)
     {
+        eventBus.Publish(new PistolShotEvent(origin, endPoint));
         if (SuppressedNoiseRadius > 0f)
-        {
             eventBus.Publish(new NoiseEmittedEvent(origin, SuppressedNoiseRadius, ShotNoiseSource, NoiseCategory.Player));
-        }
-
         if (hitLight)
-        {
             eventBus.Publish(new PowerStateChangedEvent(LobbyLightsPowerGroupId, IsPowered: false));
-        }
     }
 
     private Vector2 ResolveShotDirection(Vector2 origin, Vector2 target)

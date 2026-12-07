@@ -13,8 +13,11 @@ namespace ShadowHeist.GuardAI;
 /// </summary>
 public sealed class Guard
 {
+    public const float DefaultStunDurationSeconds = 3.5f;
+
     private const float DefaultMoveSpeed = 92f;
     private const float DefaultTurnRate = 360f;
+    private const float ShotHitRadius = 18f;
     private const float WaypointReachThreshold = 6f;
     private const float DirectionEpsilonSquared = 0.0001f;
     private const float FullCircleDegrees = 360f;
@@ -28,6 +31,8 @@ public sealed class Guard
     public IGuardState CurrentState { get; private set; }
     public DetectionMeter Detection { get; } = new();
     public float DetectionProgress => Detection.Progress;
+    public float StunRemainingSeconds { get; private set; }
+    public bool IsStunned => StunRemainingSeconds > 0f;
 
     public Guard(string id, Vector2 initialPosition, IReadOnlyList<Vector2> waypoints, float moveSpeed = DefaultMoveSpeed)
     {
@@ -64,7 +69,7 @@ public sealed class Guard
 
     public bool OnNoiseEmitted(NoiseEmittedEvent noiseEvent, IReadOnlyList<RectangleBounds>? walls = null)
     {
-        if (noiseEvent.Radius <= 0f)
+        if (IsStunned || noiseEvent.Radius <= 0f)
         {
             return false;
         }
@@ -109,8 +114,26 @@ public sealed class Guard
         TransitionTo(new SuspiciousState(this, origin, CurrentState, walls));
     }
 
+    public bool TryApplyShotStun(Vector2 shotOrigin, Vector2 shotEnd, float durationSeconds = DefaultStunDurationSeconds)
+    {
+        if (durationSeconds <= 0f || !Geometry2D.IsPointNearSegment(Position, shotOrigin, shotEnd, ShotHitRadius))
+        {
+            return false;
+        }
+
+        StunRemainingSeconds = MathF.Max(StunRemainingSeconds, durationSeconds);
+        Detection.Reset();
+        return true;
+    }
+
     public void Update(float deltaTime, GameContext context)
     {
+        if (StunRemainingSeconds > 0f)
+        {
+            StunRemainingSeconds = MathF.Max(0f, StunRemainingSeconds - MathF.Max(0f, deltaTime));
+            return;
+        }
+
         IGuardState nextState = CurrentState.Update(deltaTime, context);
         if (context.Walls.Count > 0)
         {

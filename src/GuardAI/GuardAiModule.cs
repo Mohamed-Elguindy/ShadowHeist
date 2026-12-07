@@ -1,5 +1,4 @@
 using System.Numerics;
-using Raylib_cs;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
@@ -17,7 +16,6 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
     private const float AlphaGuardSpeed = 90f;
     private const float BetaGuardSpeed = 78f;
     private const float MapGuardSpeedMultiplier = 1.15f;
-    private const float DebugClickNoiseRadius = 400f;
 
     private static readonly Vector2[] PatrolRouteAlpha =
     {
@@ -55,6 +53,7 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
 
         context.EventBus.Subscribe<NoiseEmittedEvent>(evt => HandleNoiseEmitted(evt, context.Walls));
         context.EventBus.Subscribe<AlarmTriggeredEvent>(evt => HandleAlarmTriggered(evt, context.Walls));
+        context.EventBus.Subscribe<PistolShotEvent>(HandlePistolShot);
     }
 
     public void Update(float deltaTime, GameContext context)
@@ -63,8 +62,6 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
         {
             return;
         }
-
-        PublishDebugClickNoiseIfTriggered(context);
 
         foreach (Guard guard in _guards)
         {
@@ -87,19 +84,12 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
         _guards.Clear();
     }
 
-    // TODO (Hatem - Week 3 / Before Final Release): Remove debug left-click noise once CoinGadget (Ticket #20) is integrated.
-    private static void PublishDebugClickNoiseIfTriggered(GameContext context)
+    private void HandlePistolShot(PistolShotEvent shot)
     {
-        if (!Raylib.IsWindowReady() || !Raylib.IsMouseButtonPressed(MouseButton.Left))
+        foreach (Guard guard in _guards)
         {
-            return;
+            guard.TryApplyShotStun(shot.Origin, shot.EndPoint);
         }
-
-        Vector2 clickWorldPosition = context.AimWorldOverride
-            ?? context.Camera.ScreenToGroundPoint(Raylib.GetMousePosition())
-            ?? Raylib.GetMousePosition();
-
-        context.EventBus.Publish(new NoiseEmittedEvent(clickWorldPosition, DebugClickNoiseRadius, "DebugClickNoise"));
     }
 
     private void HandleNoiseEmitted(NoiseEmittedEvent noiseEvent, IReadOnlyList<RectangleBounds> walls)

@@ -59,6 +59,7 @@ public sealed class WorldLightingModule : IGameSystem, IDisposable
         _audioManager.Initialize(context);
         context.EventBus.Subscribe<PowerStateChangedEvent>(OnPowerStateChanged);
         context.EventBus.Subscribe<EmpDetonatedEvent>(OnEmpDetonated);
+        context.EventBus.Subscribe<PistolShotEvent>(shot => _lasers.ForEach(l => l.TryDisableFromShot(shot.Origin, shot.EndPoint)));
 
         _currentAimDegrees = context.PlayerRotationDegrees;
         _visionConeVertices = VisionRaycaster.ComputeVisionCone(context.PlayerPosition, _currentAimDegrees, _visionBlockingWalls);

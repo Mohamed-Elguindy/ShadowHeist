@@ -2,8 +2,10 @@ using System.Numerics;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
+using ShadowHeist.GuardAI;
 using ShadowHeist.PlayerSystem;
 using ShadowHeist.PlayerSystem.Gadgets;
+using ShadowHeist.WorldLighting;
 using Xunit;
 
 namespace ShadowHeist.Tests;
@@ -190,6 +192,79 @@ public sealed class SuppressedPistolTests
         Assert.False(gadget.TryUse(Vector2.Zero, new Vector2(100f, 0f), eventBus));
         Assert.Equal(0, gadget.RemainingCharges);
         Assert.False(emittedAny);
+    }
+
+    [Fact]
+    public void SuppressedPistol_BlackoutReducesGuardVisionRange()
+    {
+        using var context = new GameContext { PlayerPosition = new Vector2(300f, 100f) };
+        var guard = new Guard("g_blackout", new Vector2(100f, 100f), new[] { new Vector2(100f, 100f) }) { RotationDegrees = 0f };
+
+        Assert.True(GuardSensorHelper.CanSeePlayer(guard, context));
+        context.AreLobbyLightsPowered = false;
+        Assert.False(GuardSensorHelper.CanSeePlayer(guard, context));
+    }
+
+    [Fact]
+    public void SuppressedPistol_StunsGuardInLineOfSight_AndRespectsWalls()
+    {
+        using var context = new GameContext();
+        var world = new WorldLightingModule();
+        var guards = new GuardAiModule(world);
+        var input = new MutableStubInputProvider();
+        using var player = new PlayerSystemModule(input);
+        context.RegisterSystem(world);
+        context.RegisterSystem(player);
+        context.RegisterSystem(guards);
+        context.InitializeAll();
+
+        Guard targetGuard = guards.Guards[0];
+        targetGuard.Position = context.PlayerPosition + new Vector2(100f, 0f);
+        targetGuard.Detection.Update(0.5f, isVisibleInCone: true, isInProximityCircle: false, distanceToPlayer: 100f, activeVisionRange: 235f, isPlayerSneaking: false);
+        Assert.True(targetGuard.DetectionProgress > 0f);
+
+        input.NextCommand = new PlayerInputCommand(Vector2.Zero, targetGuard.Position, false, false, false, false, IsFirePistolPressed: true);
+        context.UpdateAll(0.016f);
+
+        Assert.True(targetGuard.IsStunned);
+        Assert.Equal(0f, targetGuard.DetectionProgress, FloatTolerance);
+
+        input.NextCommand = default;
+        Vector2 stunnedPos = targetGuard.Position;
+        context.UpdateAll(0.5f);
+        Assert.Equal(stunnedPos, targetGuard.Position);
+
+        targetGuard.Update(Guard.DefaultStunDurationSeconds, context);
+        Assert.False(targetGuard.IsStunned);
+
+        Guard blockedGuard = guards.Guards[1];
+        blockedGuard.Position = context.PlayerPosition + new Vector2(160f, 0f);
+        context.Walls.Add(new RectangleBounds(context.PlayerPosition.X + 80f, context.PlayerPosition.Y - 40f, 20f, 80f));
+        input.NextCommand = new PlayerInputCommand(Vector2.Zero, blockedGuard.Position, false, false, false, false, IsFirePistolPressed: true);
+        context.UpdateAll(0.016f);
+        Assert.False(blockedGuard.IsStunned);
+    }
+
+    [Fact]
+    public void SuppressedPistol_ShotAtLaserEmitter_DisablesOnlyTargetedLaser()
+    {
+        using var context = new GameContext();
+        var world = new WorldLightingModule();
+        var input = new MutableStubInputProvider();
+        using var player = new PlayerSystemModule(input);
+        context.RegisterSystem(world);
+        context.RegisterSystem(player);
+        context.InitializeAll();
+
+        LaserTripwire hallLaser = Assert.Single(world.Lasers);
+        Assert.True(hallLaser.IsActive);
+
+        context.PlayerPosition = hallLaser.Origin + new Vector2(-120f, 0f);
+        player.Init(context);
+        input.NextCommand = new PlayerInputCommand(Vector2.Zero, hallLaser.Origin, false, false, false, false, IsFirePistolPressed: true);
+        context.UpdateAll(0.016f);
+
+        Assert.False(hallLaser.IsActive);
     }
 
     private sealed class StubInteractable(string id, Vector2 position) : IInteractable
