@@ -120,5 +120,9 @@
         { "x": 1060, "y": 480 }
       ]
     }
+  ],
+  "cameras": [
+    { "id": "cam_lobby_west", "x": 314, "y": 224, "centerAngleDegrees": 180 },
+    { "id": "cam_corridor_south", "x": 640, "y": 422, "centerAngleDegrees": 90 }
   ]
 }

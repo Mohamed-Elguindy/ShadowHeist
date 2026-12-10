@@ -28,6 +28,7 @@ public static class GuardDetectionBadge3DRenderer
     private const float GaugeHeight = 3.2f;
     private const float GaugeDepth = 3.2f;
     private const float GaugeFillPadding = 0.4f;
+    private const float HalfFactor = 0.5f;
     private const float MinGaugeDisplayThreshold = 0.02f;
     private const float DetectingStartGreen = 204f;
     private const float DetectingGreenRange = 141f;
@@ -45,7 +46,7 @@ public static class GuardDetectionBadge3DRenderer
 
     public static void DrawProximityCircle(Guard guard, bool alarmActive)
     {
-        bool isAlert = alarmActive || guard.CurrentState.StateName == "Alert" || guard.DetectionProgress >= 1f;
+        bool isAlert = alarmActive || guard.CurrentState.StateName == "Alert" || guard.DetectionProgress >= DetectionMeter.MaxProgress;
         Color ringColor = isAlert
             ? ProximityAlertColor
             : guard.DetectionProgress > MinGaugeDisplayThreshold ? ProximityDetectingColor : ProximityIdleColor;
@@ -64,7 +65,7 @@ public static class GuardDetectionBadge3DRenderer
     {
         string stateName = guard.CurrentState.StateName;
         float progress = guard.DetectionProgress;
-        bool isAlert = stateName == "Alert" || progress >= 1f;
+        bool isAlert = stateName == "Alert" || progress >= DetectionMeter.MaxProgress;
         bool isSuspicious = stateName == "Suspicious" || progress > MinGaugeDisplayThreshold;
 
         float bobSpeed = isAlert ? BadgeAlertBobSpeed : BadgeIdleBobSpeed;
@@ -72,8 +73,9 @@ public static class GuardDetectionBadge3DRenderer
         var badgeBase = new Vector3(guard.Position.X, bobY, guard.Position.Y);
         Color badgeColor = ResolveBadgeColor(isAlert, isSuspicious, progress);
 
-        float coneHeight = BadgeIdleConeHeight + ((BadgeAlertConeHeight - BadgeIdleConeHeight) * (isAlert ? 1f : progress));
-        float coneRadius = BadgeIdleConeRadius + ((BadgeAlertConeRadius - BadgeIdleConeRadius) * (isAlert ? 1f : progress));
+        float scaleFactor = isAlert ? DetectionMeter.MaxProgress : progress;
+        float coneHeight = BadgeIdleConeHeight + ((BadgeAlertConeHeight - BadgeIdleConeHeight) * scaleFactor);
+        float coneRadius = BadgeIdleConeRadius + ((BadgeAlertConeRadius - BadgeIdleConeRadius) * scaleFactor);
         Raylib.DrawCylinderEx(badgeBase, badgeBase + new Vector3(0f, coneHeight, 0f), BadgeConeTipRadius, coneRadius, BadgeConeSides, badgeColor);
 
         if (isAlert || isSuspicious)
@@ -81,10 +83,21 @@ public static class GuardDetectionBadge3DRenderer
             Raylib.DrawSphere(badgeBase + new Vector3(0f, BadgeDotOffsetY, 0f), BadgeDotRadius, badgeColor);
         }
 
-        if (progress > MinGaugeDisplayThreshold && progress < 1f)
+        if (progress > MinGaugeDisplayThreshold && progress < DetectionMeter.MaxProgress)
         {
             DrawDetectionMeterBar(badgeBase + new Vector3(0f, GaugeOffsetY, 0f), progress, badgeColor);
         }
+    }
+
+    public static void DrawDetectionMeterBar(Vector3 barCenter, float progress, Color fillColor, float fullWidth = GaugeFullWidth)
+    {
+        float clamped = Math.Clamp(progress, 0f, DetectionMeter.MaxProgress);
+        float fillWidth = fullWidth * clamped;
+        float leftEdgeX = barCenter.X - (fullWidth * HalfFactor);
+        var fillCenter = new Vector3(leftEdgeX + (fillWidth * HalfFactor), barCenter.Y, barCenter.Z);
+
+        Raylib.DrawCube(barCenter, fullWidth, GaugeHeight, GaugeDepth, GaugeTrackColor);
+        Raylib.DrawCube(fillCenter, fillWidth, GaugeHeight + GaugeFillPadding, GaugeDepth + GaugeFillPadding, fillColor);
     }
 
     private static Color ResolveBadgeColor(bool isAlert, bool isSuspicious, float progress)
@@ -101,16 +114,5 @@ public static class GuardDetectionBadge3DRenderer
         }
 
         return isSuspicious ? SuspiciousBadgeColor : PatrolBadgeColor;
-    }
-
-    public static void DrawDetectionMeterBar(Vector3 barCenter, float progress, Color fillColor, float fullWidth = GaugeFullWidth)
-    {
-        float clamped = Math.Clamp(progress, 0f, 1f);
-        float fillWidth = fullWidth * clamped;
-        float leftEdgeX = barCenter.X - (fullWidth * 0.5f);
-        var fillCenter = new Vector3(leftEdgeX + (fillWidth * 0.5f), barCenter.Y, barCenter.Z);
-
-        Raylib.DrawCube(barCenter, fullWidth, GaugeHeight, GaugeDepth, GaugeTrackColor);
-        Raylib.DrawCube(fillCenter, fillWidth, GaugeHeight + GaugeFillPadding, GaugeDepth + GaugeFillPadding, fillColor);
     }
 }

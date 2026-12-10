@@ -151,5 +151,9 @@
         { "x": 440, "y": 490 }
       ]
     }
+  ],
+  "cameras": [
+    { "id": "cam_penthouse_foyer", "x": 354, "y": 300, "centerAngleDegrees": 180 },
+    { "id": "cam_penthouse_atrium", "x": 1040, "y": 406, "centerAngleDegrees": 90 }
   ]
 }

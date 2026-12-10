@@ -1,5 +1,6 @@
 using System.Numerics;
 using ShadowHeist.Core;
+using ShadowHeist.WorldLighting;
 
 namespace ShadowHeist.GuardAI.Pathfinding;
 
@@ -11,7 +12,7 @@ public sealed class GridGraph
     public const float DefaultCellSize = 32f;
     public const float DefaultMapWidth = 1280f;
     public const float DefaultMapHeight = 768f;
-    public const float DefaultClearance = 12f;
+    public const float DefaultClearance = CollisionHelper.DefaultActorRadius;
 
     private const int MaxSearchRadius = 6;
     private const float CellCenterOffset = 0.5f;
@@ -24,11 +25,13 @@ public sealed class GridGraph
         new(0, -1)
     };
 
+    private readonly IReadOnlyList<RectangleBounds> _walls;
     private readonly bool[,] _walkable;
 
     public int Columns { get; }
     public int Rows { get; }
     public float CellSize { get; }
+    internal IReadOnlyList<RectangleBounds> Walls => _walls;
 
     public GridGraph(
         IReadOnlyList<RectangleBounds> walls,
@@ -42,6 +45,7 @@ public sealed class GridGraph
             throw new ArgumentOutOfRangeException(nameof(cellSize), "Cell size must be positive.");
         }
 
+        _walls = walls;
         CellSize = cellSize;
         Columns = Math.Max(1, (int)MathF.Ceiling(mapWidth / cellSize));
         Rows = Math.Max(1, (int)MathF.Ceiling(mapHeight / cellSize));
@@ -68,14 +72,11 @@ public sealed class GridGraph
 
     public GridCoord FindNearestWalkable(GridCoord origin)
     {
-        if (IsWalkable(origin))
-        {
-            return origin;
-        }
+        if (IsWalkable(origin)) return origin;
 
         for (int radius = 1; radius <= MaxSearchRadius; radius++)
         {
-            if (TryFindWalkableAtRadius(origin, radius, out var found))
+            if (TryFindWalkableAtRadius(origin, radius, worldAnchor: null, requireLineOfSight: false, out GridCoord found))
             {
                 return found;
             }
@@ -84,17 +85,33 @@ public sealed class GridGraph
         return origin;
     }
 
+    public GridCoord FindNearestWalkableWithLineOfSight(Vector2 worldPos)
+    {
+        GridCoord origin = WorldToGrid(worldPos);
+        if (IsWalkable(origin) && HasLineOfSight(worldPos, GridToWorld(origin))) return origin;
+
+        for (int radius = 1; radius <= MaxSearchRadius; radius++)
+        {
+            if (TryFindWalkableAtRadius(origin, radius, worldPos, requireLineOfSight: true, out GridCoord found))
+            {
+                return found;
+            }
+        }
+
+        return FindNearestWalkable(origin);
+    }
+
     public IEnumerable<GridCoord> GetWalkableNeighbors(GridCoord coord)
     {
         foreach (var direction in CardinalDirections)
         {
             var neighbor = new GridCoord(coord.Col + direction.Col, coord.Row + direction.Row);
-            if (IsWalkable(neighbor))
-            {
-                yield return neighbor;
-            }
+            if (IsWalkable(neighbor)) yield return neighbor;
         }
     }
+
+    internal bool HasLineOfSight(Vector2 origin, Vector2 target) =>
+        _walls.Count == 0 || CollisionHelper.HasLineOfSight(origin, target, _walls);
 
     private void BuildWalkabilityGrid(IReadOnlyList<RectangleBounds> walls, float clearance)
     {
@@ -102,8 +119,7 @@ public sealed class GridGraph
         {
             for (int row = 0; row < Rows; row++)
             {
-                Vector2 center = GridToWorld(new GridCoord(col, row));
-                _walkable[col, row] = !OverlapsAnyWall(center, walls, clearance);
+                _walkable[col, row] = !OverlapsAnyWall(GridToWorld(new GridCoord(col, row)), walls, clearance);
             }
         }
     }
@@ -124,25 +140,45 @@ public sealed class GridGraph
         return false;
     }
 
-    private bool TryFindWalkableAtRadius(GridCoord origin, int radius, out GridCoord result)
+    private bool TryFindWalkableAtRadius(
+        GridCoord origin,
+        int radius,
+        Vector2? worldAnchor,
+        bool requireLineOfSight,
+        out GridCoord result)
     {
+        result = origin;
+        float bestDistanceSq = float.MaxValue;
+        bool foundAny = false;
+
         for (int columnOffset = -radius; columnOffset <= radius; columnOffset++)
         {
             for (int rowOffset = -radius; rowOffset <= radius; rowOffset++)
             {
-                if (Math.Abs(columnOffset) == radius || Math.Abs(rowOffset) == radius)
+                if (Math.Abs(columnOffset) != radius && Math.Abs(rowOffset) != radius) continue;
+
+                var candidate = new GridCoord(origin.Col + columnOffset, origin.Row + rowOffset);
+                if (!IsWalkable(candidate)) continue;
+
+                if (!requireLineOfSight || worldAnchor is not Vector2 anchor)
                 {
-                    var candidate = new GridCoord(origin.Col + columnOffset, origin.Row + rowOffset);
-                    if (IsWalkable(candidate))
-                    {
-                        result = candidate;
-                        return true;
-                    }
+                    result = candidate;
+                    return true;
+                }
+
+                Vector2 center = GridToWorld(candidate);
+                if (!HasLineOfSight(anchor, center)) continue;
+
+                float distSq = Vector2.DistanceSquared(anchor, center);
+                if (distSq < bestDistanceSq)
+                {
+                    bestDistanceSq = distSq;
+                    result = candidate;
+                    foundAny = true;
                 }
             }
         }
 
-        result = origin;
-        return false;
+        return foundAny;
     }
 }
