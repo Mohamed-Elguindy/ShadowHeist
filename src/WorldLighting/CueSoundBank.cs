@@ -14,7 +14,7 @@ internal sealed class CueSoundBank
 
     public void LoadAll()
     {
-        foreach (var spec in SecurityCueSynth.CueSpecs)
+        foreach (var spec in SoundCueSpecs.All)
         {
             string? assetPath = ResolveExistingPath(spec.FileName);
             Sound sound = assetPath is not null

@@ -12,7 +12,7 @@ public sealed class AudioManager : IDisposable
     private const float NeutralPitch = 1.0f;
     private const string LaserAlarmPrefix = "LaserTripwire:";
 
-    public static IEnumerable<string> RequiredAudioFiles => SecurityCueSynth.CueSpecs.Select(spec => spec.FileName);
+    public static IEnumerable<string> RequiredAudioFiles => SoundCueSpecs.All.Select(spec => spec.FileName);
 
     private readonly CueSoundBank _soundBank = new();
     private readonly NoiseAudioRouter _noiseRouter = new();
@@ -129,6 +129,7 @@ public sealed class AudioManager : IDisposable
         context.EventBus.Subscribe<AlarmTriggeredEvent>(OnAlarmTriggered);
         context.EventBus.Subscribe<PowerStateChangedEvent>(evt => PlayCue(evt.IsPowered ? SoundCue.PowerUp : SoundCue.PowerDown));
         context.EventBus.Subscribe<EmpDetonatedEvent>(_ => PlayCue(SoundCue.EmpBlast));
+        context.EventBus.Subscribe<PistolShotEvent>(_ => PlayCue(SoundCue.PistolShot));
         context.EventBus.Subscribe<KeypadHackStateEvent>(evt => _interactableTracker.OnKeypadHackState(evt, cue => PlayCue(cue), StopCue));
         context.EventBus.Subscribe<VaultDoorOpenedEvent>(evt => _interactableTracker.OnVaultDoorOpened(evt, cue => PlayCue(cue)));
     }

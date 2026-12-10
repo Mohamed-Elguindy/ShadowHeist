@@ -1,65 +1,10 @@
 namespace ShadowHeist.WorldLighting;
 
-internal enum SoundCue
-{
-    WalkStep,
-    SprintStep,
-    GlassCrunch,
-    LootPickup,
-    CoinToss,
-    EmpBlast,
-    AlarmSiren,
-    LaserAlarm,
-    PowerDown,
-    PowerUp,
-    Victory,
-    Caught,
-    CarArrive,
-    CarEscape,
-    CarDoorOpen,
-    CarDoorClose,
-    HackActive,
-    HackComplete,
-    VaultDoorOpen
-}
-
 /// <summary>
 /// Synthesizes procedural fallback security sirens, keypad telemetry, breaker switch clacks, and non-instrument outcome cues.
 /// </summary>
 internal static class SecurityCueSynth
 {
-    private const float WalkStepVolume = 0.26f;
-    private const float SprintStepVolume = 0.44f;
-    private const float CoinTossVolume = 0.78f;
-    private const float LootVolume = 0.86f;
-    private const float HackVolume = 0.65f;
-    private const float GlassVolume = 0.90f;
-    private const float DefaultCueVolume = 0.75f;
-    private const float AlarmVolume = 0.65f;
-    private const float HighCueVolume = 0.80f;
-
-    public static readonly (SoundCue Cue, string FileName, float Volume, Func<byte[]> Fallback)[] CueSpecs =
-    [
-        (SoundCue.WalkStep, "footstep_walk.wav", WalkStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(false)),
-        (SoundCue.SprintStep, "footstep_sprint.wav", SprintStepVolume, () => ProceduralSoundSynth.BuildFootstepWav(true)),
-        (SoundCue.GlassCrunch, "glass_crunch.wav", GlassVolume, ProceduralSoundSynth.BuildBrokenGlassWav),
-        (SoundCue.LootPickup, "loot_pickup.wav", LootVolume, ProceduralSoundSynth.BuildLootPickupWav),
-        (SoundCue.CoinToss, "coin_toss.wav", CoinTossVolume, ProceduralSoundSynth.BuildCoinTossWav),
-        (SoundCue.EmpBlast, "emp_blast.wav", HighCueVolume, ProceduralSoundSynth.BuildEmpBlastWav),
-        (SoundCue.AlarmSiren, "alarm_siren.wav", AlarmVolume, () => BuildAlarmSirenWav(false)),
-        (SoundCue.LaserAlarm, "laser_alarm.wav", HighCueVolume, () => BuildAlarmSirenWav(true)),
-        (SoundCue.PowerDown, "power_off.wav", DefaultCueVolume, () => BuildPowerSwitchWav(false)),
-        (SoundCue.PowerUp, "power_on.wav", DefaultCueVolume, () => BuildPowerSwitchWav(true)),
-        (SoundCue.Victory, "mission_victory.wav", HighCueVolume, () => BuildOutcomeWav(true)),
-        (SoundCue.Caught, "mission_caught.wav", HighCueVolume, () => BuildOutcomeWav(false)),
-        (SoundCue.CarArrive, "car_arrive.wav", HighCueVolume, () => BuildPowerSwitchWav(true)),
-        (SoundCue.CarEscape, "car_escape.wav", HighCueVolume, () => BuildPowerSwitchWav(false)),
-        (SoundCue.CarDoorOpen, "car_door_open.wav", HighCueVolume, () => BuildPowerSwitchWav(true)),
-        (SoundCue.CarDoorClose, "car_door_close.wav", HighCueVolume, () => BuildPowerSwitchWav(false)),
-        (SoundCue.HackActive, "hack_active.wav", HackVolume, BuildHackActiveWav),
-        (SoundCue.HackComplete, "hack_complete.wav", HighCueVolume, () => BuildOutcomeWav(true)),
-        (SoundCue.VaultDoorOpen, "vault_door_open.wav", HighCueVolume, () => BuildPowerSwitchWav(true))
-    ];
 
     private const float AlarmDuration = 0.58f;
     private const float AlarmCenterHz = 660f;
@@ -106,6 +51,16 @@ internal static class SecurityCueSynth
     private const float CaughtFifthRatio = 1.498f;
     private const float CaughtDecay = 4f;
     private const uint ExtractionSeedMask = 0x5252u;
+
+    private const float PistolDuration = 0.22f;
+    private const float PistolPunchStartHz = 280f;
+    private const float PistolPunchEndHz = 65f;
+    private const float PistolPunchDecay = 32f;
+    private const float PistolPuffDecay = 19f;
+    private const float PistolAttackSeconds = 0.002f;
+    private const float PistolTailSeconds = 0.025f;
+    private const float PistolFilterAlpha = 0.26f;
+    private const uint PistolSeedMask = 0x5757u;
 
     public static byte[] BuildAlarmSirenWav(bool withLaserZap)
     {
@@ -167,6 +122,28 @@ internal static class SecurityCueSynth
             float pulse = slot < HackPulseLength ? MathF.Sin(WavBufferEncoder.TwoPi * HackPulseHz * slot) * 0.35f : 0f;
             float tick = WavBufferEncoder.NextNoise(ref rng) * MathF.Exp(-slot * SwitchClickDecay) * 0.25f;
             samples[i] = (pulse + tick) * WavBufferEncoder.AttackWindow(t, HackAttack) * WavBufferEncoder.FadeOutWindow(t, HackDuration, HackTail);
+        }
+
+        return WavBufferEncoder.EncodePcmWav(samples);
+    }
+
+    public static byte[] BuildPistolShotWav()
+    {
+        float[] samples = WavBufferEncoder.AllocateSamples(PistolDuration);
+        uint rng = WavBufferEncoder.InitialRngSeed ^ PistolSeedMask;
+        float phase = 0f;
+        float filteredPuff = 0f;
+
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / WavBufferEncoder.SampleRateHz;
+            float thumpHz = PistolPunchEndHz + ((PistolPunchStartHz - PistolPunchEndHz) * MathF.Exp(-t * PistolPunchDecay));
+            phase += WavBufferEncoder.TwoPi * thumpHz / WavBufferEncoder.SampleRateHz;
+            float punch = MathF.Sin(phase) * MathF.Exp(-t * PistolPunchDecay) * 0.72f;
+            float rawNoise = WavBufferEncoder.NextNoise(ref rng);
+            filteredPuff += PistolFilterAlpha * (rawNoise - filteredPuff);
+            float puff = filteredPuff * MathF.Exp(-t * PistolPuffDecay) * 0.65f;
+            samples[i] = (punch + puff) * WavBufferEncoder.AttackWindow(t, PistolAttackSeconds) * WavBufferEncoder.FadeOutWindow(t, PistolDuration, PistolTailSeconds);
         }
 
         return WavBufferEncoder.EncodePcmWav(samples);
