@@ -16,19 +16,19 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
     private const float AlphaGuardSpeed = 90f;
     private const float BetaGuardSpeed = 78f;
     private const float MapGuardSpeedMultiplier = 1.15f;
-    private const float LobbyWestCameraAngleDegrees = 180f;
-    private const float CorridorSouthCameraAngleDegrees = 90f;
+    private const float VaultCameraSweepAmplitudeDegrees = 26f;
+    private const float VaultCameraVisionRange = 215f;
 
-    private static readonly Vector2 LobbyWestCameraPos = new(314f, 224f);
-    private static readonly Vector2 CorridorSouthCameraPos = new(640f, 422f);
+    private static readonly (string Id, Vector2 Pos, float Angle, float Amplitude, float Speed, float Range)[] FallbackBankCameras =
+    [
+        ("cam_lobby_west", new Vector2(314f, 224f), 180f, SecurityCamera.DefaultSweepAmplitudeDegrees, SecurityCamera.DefaultSweepSpeedRadians, SecurityCamera.DefaultVisionRange),
+        ("cam_corridor_south", new Vector2(640f, 422f), 90f, SecurityCamera.DefaultSweepAmplitudeDegrees, SecurityCamera.DefaultSweepSpeedRadians, SecurityCamera.DefaultVisionRange),
+        ("cam_vault_nw", new Vector2(364f, 196f), 32f, VaultCameraSweepAmplitudeDegrees, 1.3f, VaultCameraVisionRange),
+        ("cam_vault_ne", new Vector2(916f, 196f), 148f, VaultCameraSweepAmplitudeDegrees, 1.1f, VaultCameraVisionRange)
+    ];
 
     private static readonly Vector2[] PatrolRouteAlpha =
-    {
-        new(320f, 200f),
-        new(860f, 200f),
-        new(860f, 380f),
-        new(320f, 380f)
-    };
+        [new(320f, 200f), new(860f, 200f), new(860f, 380f), new(320f, 380f)];
 
     private static readonly Vector2[] PatrolRouteBeta =
     {
@@ -187,7 +187,9 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
             return;
         }
 
-        _cameras.Add(new SecurityCamera("cam_lobby_west", LobbyWestCameraPos, LobbyWestCameraAngleDegrees));
-        _cameras.Add(new SecurityCamera("cam_corridor_south", CorridorSouthCameraPos, CorridorSouthCameraAngleDegrees));
+        foreach (var cam in FallbackBankCameras)
+        {
+            _cameras.Add(new SecurityCamera(cam.Id, cam.Pos, cam.Angle, cam.Amplitude, cam.Speed, cam.Range));
+        }
     }
 }

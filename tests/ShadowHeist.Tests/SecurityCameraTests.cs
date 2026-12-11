@@ -169,8 +169,19 @@ public sealed class SecurityCameraTests
         context.RegisterSystem(guardModule);
         context.InitializeAll();
 
-        Assert.Equal(2, guardModule.Cameras.Count);
+        Assert.Equal(4, guardModule.Cameras.Count);
         Assert.Contains(guardModule.Cameras, c => c.Id == "cam_lobby_west");
         Assert.Contains(guardModule.Cameras, c => c.Id == "cam_corridor_south");
+        Assert.Contains(guardModule.Cameras, c => c.Id == "cam_vault_nw");
+        Assert.Contains(guardModule.Cameras, c => c.Id == "cam_vault_ne");
+
+        IReadOnlyList<RectangleBounds> visionBlockers = world.GetVisionBlockingWalls(context);
+        foreach (SecurityCamera cam in guardModule.Cameras)
+        {
+            IReadOnlyList<Vector2> cone = cam.ComputeVisionCone(visionBlockers);
+            Assert.True(cone.Count >= 10, $"Expected sweeping vision cone for {cam.Id}");
+            float maxExtentSq = cone.Skip(1).Max(pt => Vector2.DistanceSquared(cam.Position, pt));
+            Assert.True(maxExtentSq > 100f * 100f, $"Camera {cam.Id} vision cone was blocked immediately at spawn");
+        }
     }
 }
