@@ -58,7 +58,6 @@ public sealed class BankDecorRenderer
         if ((profile ?? LevelVisualProfile.Bank).ShowBankDecor)
         {
             DrawTellerStation(context.ElapsedSeconds);
-            DrawSecurityCameras(context.ElapsedSeconds);
             DrawBankPlaque();
         }
     }
@@ -135,29 +134,6 @@ public sealed class BankDecorRenderer
         byte screenAlpha = (byte)(180f + 60f * MathF.Sin(timeSeconds * 3f));
         Raylib.DrawCube(baseCenter + new Vector3(-24f, 46f, 2f), 18f, 13f, 3f, MonitorHousingColor);
         Raylib.DrawCube(baseCenter + new Vector3(-24f, 46f, 4f), 14f, 9f, 1f, new Color((byte)56, (byte)225, (byte)255, screenAlpha));
-    }
-
-    private static void DrawSecurityCameras(float timeSeconds)
-    {
-        DrawSingleCamera(new Vector3(364f, 84f, 196f), 32f + MathF.Sin(timeSeconds * 1.3f) * 26f, timeSeconds);
-        DrawSingleCamera(new Vector3(916f, 84f, 196f), 148f + MathF.Cos(timeSeconds * 1.1f) * 26f, timeSeconds);
-    }
-
-    private static void DrawSingleCamera(Vector3 mountPosition, float yawDegrees, float timeSeconds)
-    {
-        Raylib.DrawCube(mountPosition, 8f, 8f, 8f, SteelDarkColor);
-
-        float radians = yawDegrees * HeistConstants.DegToRad;
-        Vector3 lookDirection = new(MathF.Cos(radians), -0.36f, MathF.Sin(radians));
-        Vector3 lensTip = mountPosition + (lookDirection * 17f);
-
-        Raylib.DrawCylinderEx(mountPosition, mountPosition + (lookDirection * 16f), 4.5f, 3.5f, 8, new Color(210, 220, 234, 255));
-        byte recordAlpha = (byte)(120f + 135f * MathF.Abs(MathF.Sin(timeSeconds * 4f)));
-        Raylib.DrawSphere(lensTip, 2.4f, new Color((byte)255, (byte)55, (byte)75, recordAlpha));
-        Raylib.DrawLine3D(
-            lensTip,
-            new Vector3(mountPosition.X + (lookDirection.X * 145f), 2f, mountPosition.Z + (lookDirection.Z * 145f)),
-            new Color(255, 70, 90, 42));
     }
 
     private static void DrawBankPlaque()
