@@ -1,7 +1,9 @@
 using System.Numerics;
+using Raylib_cs;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Events;
 using ShadowHeist.Core.Interfaces;
+using ShadowHeist.GuardAI.Pathfinding;
 using ShadowHeist.GuardAI.Rendering;
 using ShadowHeist.WorldLighting;
 
@@ -33,9 +35,11 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
 
     private readonly List<Guard> _guards = new();
     private readonly WorldLightingModule? _world;
+    private readonly SearchBenchmarkSession _searchBenchmark = new();
     private GuardRenderer? _renderer;
 
     public IReadOnlyList<Guard> Guards => _guards;
+    public SearchBenchmarkSession SearchBenchmark => _searchBenchmark;
 
     public GuardAiModule(WorldLightingModule? world = null)
     {
@@ -47,6 +51,7 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
         ArgumentNullException.ThrowIfNull(context);
 
         _guards.Clear();
+        _searchBenchmark.ResetForMission();
         _renderer ??= new GuardRenderer();
         _renderer.Load(context.Models);
         SpawnInitialGuards();
@@ -63,18 +68,59 @@ public sealed class GuardAiModule : IGameSystem, IDisposable
             return;
         }
 
+        HandleVisualizerHotkeys(context);
+        if (context.IsSimulationPaused)
+        {
+            return;
+        }
+
         foreach (Guard guard in _guards)
         {
             guard.Update(deltaTime, context);
         }
 
+        _searchBenchmark.SyncFromGuards(_guards, context.Walls);
         _renderer?.Update(deltaTime, _guards, context.Models);
+    }
+
+    public void UpdateOverlayInput(GameContext context)
+    {
+        if (context.Outcome == HeistOutcome.Playing && !context.Cutscene.IsBlockingPlayerControl)
+        {
+            HandleVisualizerHotkeys(context);
+        }
     }
 
     public void Draw(GameContext context)
     {
         IReadOnlyList<RectangleBounds> visionBlockers = _world?.GetVisionBlockingWalls(context) ?? context.Walls;
-        _renderer?.Draw(_guards, visionBlockers, context);
+        _renderer?.Draw(_guards, visionBlockers, context, _searchBenchmark);
+    }
+
+    public void DrawHud(GameContext context) =>
+        SearchComparisonHudRenderer.Draw(_searchBenchmark, context);
+
+    private void HandleVisualizerHotkeys(GameContext context)
+    {
+        if (!Raylib.IsWindowReady())
+        {
+            return;
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.F3))
+        {
+            _searchBenchmark.ToggleComparisonPopup(_guards, context);
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.F4))
+        {
+            _searchBenchmark.CycleAlgorithm(_guards, context);
+        }
+
+        if (Raylib.IsKeyPressed(KeyboardKey.F5))
+        {
+            _searchBenchmark.ProbeNearestGuardToPlayer(_guards, context);
+        }
     }
 
     public void Dispose()

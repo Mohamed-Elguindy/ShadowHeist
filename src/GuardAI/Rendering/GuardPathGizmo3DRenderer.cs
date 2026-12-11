@@ -1,15 +1,19 @@
 using System.Numerics;
 using Raylib_cs;
+using ShadowHeist.GuardAI.Pathfinding;
 using ShadowHeist.GuardAI.States;
 
 namespace ShadowHeist.GuardAI.Rendering;
 
 /// <summary>
-/// Renders 3D patrol routes, active A* navigation paths, investigation targets, and acoustic noise perimeter rings.
+/// Renders 3D patrol routes, active search paths, explored/frontier heatmap cells, investigation targets, and acoustic noise perimeter rings.
 /// </summary>
 public sealed class GuardPathGizmo3DRenderer
 {
     private const float PatrolHeightY = 0.9f;
+    private const float SearchCellHeightY = 0.75f;
+    private const float SearchCellThickness = 0.35f;
+    private const float SearchCellFillRatio = 0.84f;
     private const float ActivePathHeightY = 2.2f;
     private const float ActiveNodeHeightY = 2.6f;
     private const float NoiseRingHeightY = 1.6f;
@@ -26,6 +30,7 @@ public sealed class GuardPathGizmo3DRenderer
     private static readonly Color WaypointDotColor = new(245, 158, 11, 130);
     private static readonly Color SuspiciousPathColor = new(250, 204, 21, 210);
     private static readonly Color AlertPathColor = new(244, 63, 94, 220);
+    private static readonly Color ProbePathColor = new(34, 211, 238, 225);
     private static readonly Color NoiseRingColor = new(250, 204, 21, 135);
 
     private Vector2 _lastNoiseOrigin;
@@ -37,8 +42,23 @@ public sealed class GuardPathGizmo3DRenderer
         _lastNoiseRadius = radius;
     }
 
-    public void Draw(IReadOnlyList<Guard> guards, float elapsedSeconds)
+    public void Draw(IReadOnlyList<Guard> guards, float elapsedSeconds, SearchBenchmarkSession? benchmarkSession = null)
     {
+        if (benchmarkSession?.IsVisualizerEnabled == true && benchmarkSession.ActiveSearchResult is PathSearchResult activeSearch)
+        {
+            DrawSearchFrontierOverlay(activeSearch);
+            if (benchmarkSession.IsProbeActive)
+            {
+                DrawPathPolyline(
+                    benchmarkSession.ProbeStartPosition,
+                    activeSearch.Waypoints,
+                    startIndex: 0,
+                    benchmarkSession.ProbeTargetPosition,
+                    ProbePathColor,
+                    elapsedSeconds);
+            }
+        }
+
         bool anyFollowingPath = false;
 
         foreach (Guard guard in guards)
@@ -55,6 +75,24 @@ public sealed class GuardPathGizmo3DRenderer
         if (anyFollowingPath && _lastNoiseRadius > 0f)
         {
             DrawNoisePerimeterRing(_lastNoiseOrigin, _lastNoiseRadius);
+        }
+    }
+
+    private static void DrawSearchFrontierOverlay(PathSearchResult searchResult)
+    {
+        float cellDrawSize = MathF.Max(8f, searchResult.CellSize * SearchCellFillRatio);
+        int exploredCount = searchResult.ExploredWorldCenters.Count;
+
+        for (int index = 0; index < exploredCount; index++)
+        {
+            Vector2 center = searchResult.ExploredWorldCenters[index];
+            float progress = exploredCount > 1 ? index / (float)(exploredCount - 1) : 0f;
+            byte r = (byte)(38 + (progress * 58));
+            byte g = (byte)(185 - (progress * 80));
+            byte b = (byte)(248 - (progress * 8));
+            var cellColor = new Color(r, g, b, (byte)76);
+
+            Raylib.DrawCube(new Vector3(center.X, SearchCellHeightY, center.Y), cellDrawSize, SearchCellThickness, cellDrawSize, cellColor);
         }
     }
 
@@ -79,11 +117,22 @@ public sealed class GuardPathGizmo3DRenderer
     private static void DrawActivePath(Vector2 guardPosition, IGuardPathState pathState, float elapsedSeconds)
     {
         Color pathColor = pathState.StateName == "Alert" ? AlertPathColor : SuspiciousPathColor;
-        Vector2 previous = guardPosition;
+        DrawPathPolyline(guardPosition, pathState.PathWaypoints, pathState.CurrentPathIndex, pathState.TargetPosition, pathColor, elapsedSeconds);
+    }
 
-        for (int waypointIndex = pathState.CurrentPathIndex; waypointIndex < pathState.PathWaypoints.Count; waypointIndex++)
+    private static void DrawPathPolyline(
+        Vector2 originPosition,
+        IReadOnlyList<Vector2> waypoints,
+        int startIndex,
+        Vector2 targetPosition,
+        Color pathColor,
+        float elapsedSeconds)
+    {
+        Vector2 previous = originPosition;
+
+        for (int waypointIndex = startIndex; waypointIndex < waypoints.Count; waypointIndex++)
         {
-            Vector2 waypoint = pathState.PathWaypoints[waypointIndex];
+            Vector2 waypoint = waypoints[waypointIndex];
             if (Vector2.DistanceSquared(previous, waypoint) > MinSegmentLengthSquared)
             {
                 var start3D = new Vector3(previous.X, ActivePathHeightY, previous.Y);
@@ -96,7 +145,7 @@ public sealed class GuardPathGizmo3DRenderer
         }
 
         float targetRingRadius = BaseTargetRingRadius + (MathF.Sin(elapsedSeconds * TargetPulseSpeed) * TargetPulseAmplitude);
-        var targetCenter = new Vector3(pathState.TargetPosition.X, ActivePathHeightY, pathState.TargetPosition.Y);
+        var targetCenter = new Vector3(targetPosition.X, ActivePathHeightY, targetPosition.Y);
         Raylib.DrawCylinderWires(targetCenter, targetRingRadius, targetRingRadius, 0.6f, 20, pathColor);
     }
 

@@ -30,6 +30,7 @@ public sealed class AlertChaseState : IGuardPathState
     public Vector2 TargetPosition => _lastSeenPosition;
     public IReadOnlyList<Vector2> PathWaypoints => _pathWaypoints;
     public int CurrentPathIndex => _currentPathIndex;
+    public PathSearchResult? LastSearchResult { get; private set; }
 
     public AlertChaseState(Guard guard, IReadOnlyList<Vector2> patrolWaypoints, Vector2 spottedPosition)
     {
@@ -106,6 +107,8 @@ public sealed class AlertChaseState : IGuardPathState
         }
     }
 
+    public void RefreshPath(IReadOnlyList<RectangleBounds> walls) => RebuildChasePath(walls);
+
     private void RebuildChasePath(IReadOnlyList<RectangleBounds> walls)
     {
         _currentPathIndex = 0;
@@ -114,11 +117,13 @@ public sealed class AlertChaseState : IGuardPathState
         if (walls.Count > 0)
         {
             _pathComputedWithWalls = true;
-            _pathWaypoints = AStarPathfinder.FindPath(_guard.Position, _lastSeenPosition, walls);
+            LastSearchResult = AStarPathfinder.FindPathDetailed(_guard.Position, _lastSeenPosition, walls);
+            _pathWaypoints = LastSearchResult.Waypoints;
             return;
         }
 
         _pathComputedWithWalls = false;
+        LastSearchResult = null;
         _pathWaypoints = new List<Vector2> { _lastSeenPosition };
     }
 }

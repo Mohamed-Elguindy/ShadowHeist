@@ -31,6 +31,7 @@ public sealed class SuspiciousState : IGuardPathState
     public Vector2 TargetPosition => InvestigationTarget;
     public IReadOnlyList<Vector2> PathWaypoints => _pathWaypoints;
     public int CurrentPathIndex => _currentPathIndex;
+    public PathSearchResult? LastSearchResult { get; private set; }
     public bool IsInvestigating => _isInvestigating;
     public float InvestigateTimer => _investigateTimer;
 
@@ -105,6 +106,8 @@ public sealed class SuspiciousState : IGuardPathState
         return this;
     }
 
+    public void RefreshPath(IReadOnlyList<RectangleBounds> walls) => RebuildPath(walls);
+
     private void RebuildPath(IReadOnlyList<RectangleBounds>? walls)
     {
         _currentPathIndex = 0;
@@ -112,11 +115,13 @@ public sealed class SuspiciousState : IGuardPathState
         if (walls is { Count: > 0 })
         {
             _pathComputedWithWalls = true;
-            _pathWaypoints = AStarPathfinder.FindPath(_guard.Position, InvestigationTarget, walls);
+            LastSearchResult = AStarPathfinder.FindPathDetailed(_guard.Position, InvestigationTarget, walls);
+            _pathWaypoints = LastSearchResult.Waypoints;
             return;
         }
 
         _pathComputedWithWalls = false;
+        LastSearchResult = null;
         _pathWaypoints = new List<Vector2> { InvestigationTarget };
     }
 

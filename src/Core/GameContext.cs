@@ -35,6 +35,7 @@ public sealed class GameContext : IDisposable
     public bool IsAlarmTriggered { get; set; }
     public int AlarmCount { get; private set; }
     public bool AreLobbyLightsPowered { get; set; } = true;
+    public bool IsSimulationPaused { get; set; }
     public HeistOutcome Outcome { get; set; } = HeistOutcome.Playing;
     public PlayerInputCommand CurrentInput { get; set; }
 
@@ -55,6 +56,16 @@ public sealed class GameContext : IDisposable
 
     public void UpdateAll(float deltaTime)
     {
+        if (IsSimulationPaused)
+        {
+            foreach (IGameSystem system in _systems)
+            {
+                system.UpdateOverlayInput(this);
+            }
+
+            return;
+        }
+
         if (Outcome == HeistOutcome.Playing && !Cutscene.IsBlockingPlayerControl)
         {
             ElapsedSeconds += deltaTime;
@@ -93,6 +104,7 @@ public sealed class GameContext : IDisposable
         IsAlarmTriggered = false;
         AlarmCount = 0;
         AreLobbyLightsPowered = true;
+        IsSimulationPaused = false;
         Outcome = HeistOutcome.Playing;
         CurrentInput = default;
         AimWorldOverride = null;

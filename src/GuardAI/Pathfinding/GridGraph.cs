@@ -15,6 +15,8 @@ public sealed class GridGraph
 
     private const int MaxSearchRadius = 6;
     private const float CellCenterOffset = 0.5f;
+    private const float CardinalStepCost = 1f;
+    private const float DiagonalStepCost = 1.41421356f;
 
     private static readonly GridCoord[] CardinalDirections =
     {
@@ -22,6 +24,14 @@ public sealed class GridGraph
         new(-1, 0),
         new(0, 1),
         new(0, -1)
+    };
+
+    private static readonly GridCoord[] DiagonalDirections =
+    {
+        new(1, 1),
+        new(1, -1),
+        new(-1, 1),
+        new(-1, -1)
     };
 
     private readonly bool[,] _walkable;
@@ -94,6 +104,87 @@ public sealed class GridGraph
                 yield return neighbor;
             }
         }
+    }
+
+    /// <summary>
+    /// Returns 8-connected neighbors (cardinal + diagonal) with corner-cutting prevented.
+    /// </summary>
+    public IEnumerable<(GridCoord Coord, float StepCost)> GetWalkableNeighbors8(GridCoord coord)
+    {
+        foreach (var direction in CardinalDirections)
+        {
+            var neighbor = new GridCoord(coord.Col + direction.Col, coord.Row + direction.Row);
+            if (IsWalkable(neighbor))
+            {
+                yield return (neighbor, CardinalStepCost);
+            }
+        }
+
+        foreach (var direction in DiagonalDirections)
+        {
+            var neighbor = new GridCoord(coord.Col + direction.Col, coord.Row + direction.Row);
+            var horizontalClear = new GridCoord(coord.Col + direction.Col, coord.Row);
+            var verticalClear = new GridCoord(coord.Col, coord.Row + direction.Row);
+            if (IsWalkable(neighbor) && IsWalkable(horizontalClear) && IsWalkable(verticalClear))
+            {
+                yield return (neighbor, DiagonalStepCost);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks supercover grid line-of-sight between two cells so Theta* shortcuts never graze or clip wall corners.
+    /// </summary>
+    public bool HasLineOfSight(GridCoord from, GridCoord to)
+    {
+        if (!IsWalkable(from) || !IsWalkable(to))
+        {
+            return false;
+        }
+
+        int col = from.Col;
+        int row = from.Row;
+        int dCol = Math.Abs(to.Col - from.Col);
+        int dRow = Math.Abs(to.Row - from.Row);
+        int stepCol = to.Col > from.Col ? 1 : -1;
+        int stepRow = to.Row > from.Row ? 1 : -1;
+        int error = dCol - dRow;
+        int steps = dCol + dRow;
+
+        for (int i = 0; i < steps; i++)
+        {
+            int twiceError = error * 2;
+            bool stepInCol = twiceError > -dRow;
+            bool stepInRow = twiceError < dCol;
+
+            if (stepInCol && stepInRow)
+            {
+                if (!IsWalkable(new GridCoord(col + stepCol, row)) ||
+                    !IsWalkable(new GridCoord(col, row + stepRow)))
+                {
+                    return false;
+                }
+            }
+
+            if (stepInCol)
+            {
+                error -= dRow;
+                col += stepCol;
+            }
+
+            if (stepInRow)
+            {
+                error += dCol;
+                row += stepRow;
+            }
+
+            if (!IsWalkable(new GridCoord(col, row)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void BuildWalkabilityGrid(IReadOnlyList<RectangleBounds> walls, float clearance)

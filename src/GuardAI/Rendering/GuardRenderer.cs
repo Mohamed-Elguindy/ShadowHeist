@@ -2,6 +2,7 @@ using System.Numerics;
 using Raylib_cs;
 using ShadowHeist.Core;
 using ShadowHeist.Core.Rendering3D;
+using ShadowHeist.GuardAI.Pathfinding;
 using ShadowHeist.WorldLighting;
 using ShadowHeist.WorldLighting.Rendering;
 
@@ -59,9 +60,13 @@ public sealed class GuardRenderer : IDisposable
         models.ClearUnusedGuardFlashlights(guards.Count);
     }
 
-    public void Draw(IReadOnlyList<Guard> guards, IReadOnlyList<RectangleBounds> visionBlockers, GameContext context)
+    public void Draw(
+        IReadOnlyList<Guard> guards,
+        IReadOnlyList<RectangleBounds> visionBlockers,
+        GameContext context,
+        SearchBenchmarkSession? benchmarkSession = null)
     {
-        _pathGizmoRenderer.Draw(guards, context.ElapsedSeconds);
+        _pathGizmoRenderer.Draw(guards, context.ElapsedSeconds, benchmarkSession);
 
         foreach (Guard guard in guards)
         {

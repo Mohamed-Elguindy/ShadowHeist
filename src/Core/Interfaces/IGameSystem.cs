@@ -9,4 +9,5 @@ public interface IGameSystem
     void Update(float deltaTime, GameContext context);
     void Draw(GameContext context);
     void DrawHud(GameContext context) { }
+    void UpdateOverlayInput(GameContext context) { }
 }
