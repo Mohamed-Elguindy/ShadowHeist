@@ -202,4 +202,27 @@ public sealed class GuardPathfindingTests
 
         Assert.Equal(HeistOutcome.Caught, context.Outcome);
     }
+
+    [Fact]
+    public void AStarPathfinder_FindPath_WhenCalledConcurrentlyAcrossThreads_RemainsThreadSafe()
+    {
+        var wallsA = new List<RectangleBounds>
+        {
+            new(0f, 0f, 1280f, 32f),
+            new(160f, 64f, 32f, 224f)
+        };
+        var wallsB = new List<RectangleBounds>
+        {
+            new(0f, 0f, 1280f, 32f),
+            new(160f, 64f, 32f, 48f),
+            new(420f, 160f, 32f, 120f)
+        };
+
+        Parallel.For(0, 64, i =>
+        {
+            IReadOnlyList<RectangleBounds> walls = (i & 1) == 0 ? wallsA : wallsB;
+            IReadOnlyList<Vector2> path = AStarPathfinder.FindPath(new Vector2(80f, 160f), new Vector2(240f, 160f), walls);
+            Assert.NotEmpty(path);
+        });
+    }
 }

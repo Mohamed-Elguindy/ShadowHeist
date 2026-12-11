@@ -14,6 +14,7 @@ public static class AStarPathfinder
     private const float MinStartCenterDistanceSquared = 16f;
     private const float MinPerpendicularLengthSquared = 0.0001f;
 
+    private static readonly object GraphCacheLock = new();
     private static readonly List<RectangleBounds> _cachedWallSnapshot = new();
     private static float _cachedCellSize;
     private static GridGraph? _cachedGraph;
@@ -75,13 +76,23 @@ public static class AStarPathfinder
 
     private static GridGraph GetOrCreateGraph(IReadOnlyList<RectangleBounds> walls, float cellSize)
     {
-        if (AreWallsCached(walls, cellSize)) return _cachedGraph!;
+        lock (GraphCacheLock)
+        {
+            if (AreWallsCached(walls, cellSize))
+            {
+                return _cachedGraph!;
+            }
 
-        _cachedWallSnapshot.Clear();
-        for (int i = 0; i < walls.Count; i++) _cachedWallSnapshot.Add(walls[i]);
-        _cachedCellSize = cellSize;
-        _cachedGraph = new GridGraph(walls, cellSize);
-        return _cachedGraph;
+            _cachedWallSnapshot.Clear();
+            for (int i = 0; i < walls.Count; i++)
+            {
+                _cachedWallSnapshot.Add(walls[i]);
+            }
+
+            _cachedCellSize = cellSize;
+            _cachedGraph = new GridGraph(_cachedWallSnapshot.ToArray(), cellSize);
+            return _cachedGraph;
+        }
     }
 
     private static bool AreWallsCached(IReadOnlyList<RectangleBounds> walls, float cellSize)
