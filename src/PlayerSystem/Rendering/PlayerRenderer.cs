@@ -11,8 +11,8 @@ namespace ShadowHeist.PlayerSystem.Rendering;
 /// </summary>
 public sealed class PlayerRenderer : IDisposable
 {
-    private const string CharacterAssetDir = "assets/models/characters";
-    private const string ThiefSkinPath = "assets/models/characters/skin_thief.png";
+    private const string CharacterAssetDir = "assets/models/characters/diaa";
+    private const string ThiefSkinPath = "assets/models/characters/diaa/skin_diaa.png";
 
     private readonly CharacterPoseAnimator _poseAnimator = new();
     private CharacterRig? _thiefRig;

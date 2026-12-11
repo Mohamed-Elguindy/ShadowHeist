@@ -77,7 +77,7 @@ void main()
 
     vec3 viewDir = normalize(viewPos - fragWorldPos);
     float fresnel = 1.0 - max(dot(normal, viewDir), 0.0);
-    float rim = smoothstep(0.66, 0.78, fresnel) * max(ndotl * 0.5 + 0.5, 0.3);
+    float rim = 0.0;
 
     vec3 lit = albedo.rgb * lighting + rimColor * rim;
     finalColor = vec4(lit, albedo.a);
