@@ -123,6 +123,8 @@
   ],
   "cameras": [
     { "id": "cam_lobby_west", "x": 314, "y": 224, "centerAngleDegrees": 180 },
-    { "id": "cam_corridor_south", "x": 640, "y": 422, "centerAngleDegrees": 90 }
+    { "id": "cam_corridor_south", "x": 640, "y": 422, "centerAngleDegrees": 90 },
+    { "id": "cam_vault_nw", "x": 364, "y": 196, "centerAngleDegrees": 32, "sweepAmplitudeDegrees": 26, "sweepSpeedRadians": 1.3, "visionRange": 215 },
+    { "id": "cam_vault_ne", "x": 916, "y": 196, "centerAngleDegrees": 148, "sweepAmplitudeDegrees": 26, "sweepSpeedRadians": 1.1, "visionRange": 215 }
   ]
 }
