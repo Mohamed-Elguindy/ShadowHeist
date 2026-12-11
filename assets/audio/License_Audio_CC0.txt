@@ -11,7 +11,7 @@ All sound effects in `assets/audio/` are clean, uncompressed 44.1 kHz 16-bit PCM
 - `power_off.wav`: EchoCinematics — *Kill Switch (Large Breaker Switch) .WAV* (https://freesound.org/people/EchoCinematics/sounds/131599/, CC0)
 - `power_on.wav`: kyles — *switch big breaker metal click on, off.flac* (https://freesound.org/people/kyles/sounds/451933/, CC0)
 - `mission_victory.wav`: Custom meme clip — Diaa El Awady *Noqta* (`nwqt-dy-l-wdy.mp3`, trimmed 44.1 kHz WAV for `feat/ali-meme-edition` meme branch only)
-- `mission_caught.wav`: Custom meme clip (`yt-yl.mp3` — عيط يلا, trimmed 44.1 kHz WAV for `feat/ali-meme-edition` meme branch only)
+- `mission_caught.wav`: Custom meme clip — Diaa El Awady *Ana Bakrahak* (`dBCJJi88Nec`, trimmed 44.1 kHz WAV for `feat/ali-meme-edition` meme branch only)
 - `car_arrive.wav`: marcelweiss — *S63 AMG V8 Engine Revs* (https://freesound.org/people/marcelweiss/sounds/505321/, CC0)
 - `car_escape.wav`: marcelweiss — *S63 AMG V8 Engine Revs* (https://freesound.org/people/marcelweiss/sounds/505321/, CC0)
 - `car_door_open.wav`: NachtmahrTV — *Car Door open and close 2.wav* (https://freesound.org/people/NachtmahrTV/sounds/556691/, CC0)
