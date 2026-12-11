@@ -105,4 +105,14 @@ public static class Geometry2D
         return ClipAxis(start.X, delta.X, box.X - pad, box.X + box.Width + pad, ref minT, ref maxT)
             && ClipAxis(start.Y, delta.Y, box.Y - pad, box.Y + box.Height + pad, ref minT, ref maxT);
     }
+
+    public static bool IsPointNearSegment(Vector2 point, Vector2 segmentStart, Vector2 segmentEnd, float maxRadius)
+    {
+        if (maxRadius <= 0f) return false;
+        Vector2 segment = segmentEnd - segmentStart;
+        float lengthSq = segment.LengthSquared();
+        float t = lengthSq > ParallelDirectionEpsilon ? Math.Clamp(Vector2.Dot(point - segmentStart, segment) / lengthSq, 0f, 1f) : 0f;
+        Vector2 closest = segmentStart + (segment * t);
+        return Vector2.DistanceSquared(point, closest) <= maxRadius * maxRadius;
+    }
 }

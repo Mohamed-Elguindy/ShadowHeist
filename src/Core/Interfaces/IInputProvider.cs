@@ -25,7 +25,8 @@ public readonly record struct PlayerInputCommand(
     bool IsInteractPressed,
     bool IsUseGadgetPressed,
     bool IsInteractHeld = false,
-    GadgetSlotCommand GadgetCommand = GadgetSlotCommand.None
+    GadgetSlotCommand GadgetCommand = GadgetSlotCommand.None,
+    bool IsFirePistolPressed = false
 );
 
 /// <summary>

@@ -3,7 +3,7 @@ using Raylib_cs;
 namespace ShadowHeist.WorldLighting;
 
 /// <summary>
-/// Synthesizes procedural fallback stealth SFX (footsteps, broken glass crunch, loot pickup, alarms, breaker switches, and outcome cues).
+/// Synthesizes procedural fallback stealth SFX (footsteps, broken glass, loot, coin toss, EMP blast, alarms, breaker switches, and outcomes).
 /// </summary>
 public static class ProceduralSoundSynth
 {
@@ -43,9 +43,20 @@ public static class ProceduralSoundSynth
     private const float LootNote2Decay = 13f;
     private const uint LootSeedMask = 0x3C3Cu;
 
+    private const float CoinDuration = 0.24f;
+    private const float CoinBounceDelaySeconds = 0.085f;
+    private const float CoinRingDecay = 22f;
+    private const float EmpDuration = 0.42f;
+    private const float EmpThumpStartHz = 150f;
+    private const float EmpThumpEndHz = 38f;
+    private const float EmpThumpDecay = 9f;
+    private const float EmpArcDecay = 26f;
+    private const uint EmpSeedMask = 0xE1E1u;
+
     private static readonly float[] GlassBurstTimes = [0.00f, 0.032f, 0.075f, 0.130f];
     private static readonly float[] GlassBurstGains = [1.00f, 0.72f, 0.48f, 0.28f];
     private static readonly float[] GlassResonanceHz = [2650f, 4120f, 5880f];
+    private static readonly float[] CoinPartialHz = [3180f, 4920f, 6840f];
 
     public static Sound CreateSound(byte[] wavBytes) =>
         WavBufferEncoder.CreateSound(wavBytes);
@@ -129,6 +140,43 @@ public static class ProceduralSoundSynth
         return WavBufferEncoder.EncodePcmWav(samples);
     }
 
+    public static byte[] BuildCoinTossWav()
+    {
+        float[] samples = WavBufferEncoder.AllocateSamples(CoinDuration);
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / WavBufferEncoder.SampleRateHz;
+            float primary = WavBufferEncoder.ComputeHarmonicSum(CoinPartialHz, t) * MathF.Exp(-t * CoinRingDecay);
+            float dt2 = t - CoinBounceDelaySeconds;
+            float bounce = dt2 >= 0f ? WavBufferEncoder.ComputeHarmonicSum(CoinPartialHz, dt2 * 1.03f) * MathF.Exp(-dt2 * CoinRingDecay) * 0.55f : 0f;
+            samples[i] = (primary + bounce) * WavBufferEncoder.AttackWindow(t, GlassAttackSeconds) * WavBufferEncoder.FadeOutWindow(t, CoinDuration, TailSeconds);
+        }
+
+        return WavBufferEncoder.EncodePcmWav(samples);
+    }
+
+    public static byte[] BuildEmpBlastWav()
+    {
+        float[] samples = WavBufferEncoder.AllocateSamples(EmpDuration);
+        uint rng = WavBufferEncoder.InitialRngSeed ^ EmpSeedMask;
+        float phase = 0f;
+
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float t = (float)i / WavBufferEncoder.SampleRateHz;
+            float thumpHz = EmpThumpEndHz + ((EmpThumpStartHz - EmpThumpEndHz) * MathF.Exp(-t * EmpThumpDecay));
+            phase += WavBufferEncoder.TwoPi * thumpHz / WavBufferEncoder.SampleRateHz;
+            float thump = MathF.Sin(phase) * MathF.Exp(-t * EmpThumpDecay) * 0.7f;
+            float spark = WavBufferEncoder.NextNoise(ref rng) * MathF.Exp(-t * EmpArcDecay) * 0.45f;
+            samples[i] = (thump + spark) * WavBufferEncoder.AttackWindow(t, AttackSeconds) * WavBufferEncoder.FadeOutWindow(t, EmpDuration, TailSeconds);
+        }
+
+        return WavBufferEncoder.EncodePcmWav(samples);
+    }
+
+    public static byte[] BuildPistolShotWav() =>
+        SecurityCueSynth.BuildPistolShotWav();
+
     public static byte[] BuildAlarmSirenWav(bool withLaserZap) =>
         SecurityCueSynth.BuildAlarmSirenWav(withLaserZap);
 
@@ -137,56 +185,4 @@ public static class ProceduralSoundSynth
 
     public static byte[] BuildOutcomeWav(bool isVictory) =>
         SecurityCueSynth.BuildOutcomeWav(isVictory);
-
-    internal static void LoadAllCues(Dictionary<SoundCue, Sound> sounds, string audioFolder)
-    {
-        foreach (var spec in SecurityCueSynth.CueSpecs)
-        {
-            string assetPath = $"{audioFolder}/{spec.FileName}";
-            Sound sound = File.Exists(assetPath) ? Raylib.LoadSound(assetPath) : CreateSound(spec.Fallback());
-            Raylib.SetSoundVolume(sound, spec.Volume);
-            sounds[spec.Cue] = sound;
-        }
-    }
-
-    internal static void PlayCue(Dictionary<SoundCue, Sound> sounds, SoundCue cue, float pitch)
-    {
-        if (sounds.TryGetValue(cue, out Sound sound) && Raylib.IsAudioDeviceReady())
-        {
-            Raylib.SetSoundPitch(sound, pitch);
-            Raylib.PlaySound(sound);
-        }
-    }
-
-    internal static void StopCue(Dictionary<SoundCue, Sound> sounds, SoundCue cue)
-    {
-        if (sounds.TryGetValue(cue, out Sound sound) && Raylib.IsAudioDeviceReady() && Raylib.IsSoundPlaying(sound))
-        {
-            Raylib.StopSound(sound);
-        }
-    }
-
-    internal static bool IsCuePlaying(Dictionary<SoundCue, Sound> sounds, SoundCue cue) =>
-        sounds.TryGetValue(cue, out Sound sound) && Raylib.IsAudioDeviceReady() && Raylib.IsSoundPlaying(sound);
-
-    internal static void StopAndUnloadAll(Dictionary<SoundCue, Sound> sounds, bool unload)
-    {
-        if (!Raylib.IsAudioDeviceReady())
-        {
-            return;
-        }
-
-        foreach (Sound sound in sounds.Values)
-        {
-            if (Raylib.IsSoundPlaying(sound))
-            {
-                Raylib.StopSound(sound);
-            }
-
-            if (unload)
-            {
-                Raylib.UnloadSound(sound);
-            }
-        }
-    }
 }

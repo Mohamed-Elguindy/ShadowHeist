@@ -108,6 +108,35 @@ public sealed class PlayerInventoryTests
         Assert.Equal(1f, module.Inventory.MovementSpeedMultiplier, FloatTolerance);
     }
 
+    [Fact]
+    public void PlayerInventory_ComputeWeightForCash_RespectsFloorScaleAndCap()
+    {
+        Assert.Equal(0f, PlayerInventory.ComputeWeightForCash(0), FloatTolerance);
+        Assert.Equal(0f, PlayerInventory.ComputeWeightForCash(-1_000), FloatTolerance);
+        Assert.Equal(PlayerInventory.MinItemWeightKg, PlayerInventory.ComputeWeightForCash(500), FloatTolerance);
+        Assert.Equal(1f, PlayerInventory.ComputeWeightForCash(25_000), FloatTolerance);
+        Assert.Equal(10f, PlayerInventory.ComputeWeightForCash(250_000), FloatTolerance);
+        Assert.Equal(PlayerInventory.MaxItemWeightKg, PlayerInventory.ComputeWeightForCash(375_000), FloatTolerance);
+        Assert.Equal(PlayerInventory.MaxItemWeightKg, PlayerInventory.ComputeWeightForCash(2_000_000), FloatTolerance);
+    }
+
+    [Fact]
+    public void PlayerInventory_ClearAndEdgeQueries_HandleEmptyInputsAndAllowRecollect()
+    {
+        var inventory = new PlayerInventory();
+        Assert.True(inventory.TryAddCashLoot("loot_a", 125_000));
+        Assert.Empty(inventory.GetItemsByCategory(""));
+        Assert.Empty(inventory.GetHeaviestItems(0));
+
+        inventory.Clear();
+
+        Assert.Equal(0, inventory.Count);
+        Assert.Equal(0, inventory.TotalCashValue);
+        Assert.Equal(0f, inventory.TotalWeightKg, FloatTolerance);
+        Assert.Equal(1f, inventory.MovementSpeedMultiplier, FloatTolerance);
+        Assert.True(inventory.TryAddCashLoot("loot_a", 125_000));
+    }
+
     private sealed class StubInputProvider : IInputProvider
     {
         private readonly PlayerInputCommand _command;

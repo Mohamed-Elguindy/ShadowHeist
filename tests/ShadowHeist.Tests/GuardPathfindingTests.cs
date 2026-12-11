@@ -4,6 +4,8 @@ using ShadowHeist.Core.Events;
 using ShadowHeist.GuardAI;
 using ShadowHeist.GuardAI.Pathfinding;
 using ShadowHeist.GuardAI.States;
+using ShadowHeist.HeistWorld.Interactables;
+using ShadowHeist.WorldLighting;
 using Xunit;
 
 namespace ShadowHeist.Tests;
@@ -106,5 +108,98 @@ public sealed class GuardPathfindingTests
         IReadOnlyList<Vector2> path = AStarPathfinder.FindPath(graph, new Vector2(64f, 64f), new Vector2(304f, 304f));
 
         Assert.Empty(path);
+    }
+
+    [Fact]
+    public void GridGraph_DefaultClearance_MatchesActorRadiusAndKeepsLevel1AndLevel2DoorwaysPassable()
+    {
+        Assert.True(GridGraph.DefaultClearance >= CollisionHelper.DefaultActorRadius);
+
+        using var bankContext = new GameContext();
+        string bankPath = Path.Combine(AppContext.BaseDirectory, "assets", "maps", "level1_city_bank.json");
+        MapLoader.LoadFromFile(bankPath, bankContext);
+        var bankDoor = new VaultDoor("vault_door", new Vector2(944f, 288f));
+        bankContext.Walls.Add(bankDoor.OpenDoorBounds);
+
+        IReadOnlyList<Vector2> bankPathOut = AStarPathfinder.FindPath(
+            new Vector2(460f, 288f),
+            new Vector2(1060f, 304f),
+            bankContext.Walls);
+        Assert.NotEmpty(bankPathOut);
+        Assert.Equal(new Vector2(1060f, 304f), bankPathOut[^1]);
+
+        using var penthouseContext = new GameContext();
+        string penthousePath = Path.Combine(AppContext.BaseDirectory, "assets", "maps", "level2_penthouse.json");
+        MapLoader.LoadFromFile(penthousePath, penthouseContext);
+        var penthouseDoor = new VaultDoor("vault_door", new Vector2(876f, 248f));
+        penthouseContext.Walls.Add(penthouseDoor.OpenDoorBounds);
+
+        IReadOnlyList<Vector2> penthousePathIn = AStarPathfinder.FindPath(
+            new Vector2(128f, 640f),
+            new Vector2(1020f, 200f),
+            penthouseContext.Walls);
+        Assert.NotEmpty(penthousePathIn);
+        Assert.Equal(new Vector2(1020f, 200f), penthousePathIn[^1]);
+    }
+
+    [Fact]
+    public void AStarPathfinder_WhenStartAndGoalShareCellAcrossThinWall_DoesNotCutStraightThroughWall()
+    {
+        var walls = new List<RectangleBounds>
+        {
+            new(172f, 64f, 16f, 256f)
+        };
+
+        var startWorld = new Vector2(166f, 176f);
+        var acrossThinWall = new Vector2(190f, 176f);
+
+        IReadOnlyList<Vector2> path = AStarPathfinder.FindPath(startWorld, acrossThinWall, walls);
+
+        Assert.True(
+            path.Count == 0 || path.Count > 1,
+            "Same-cell thin-wall query should route around rather than returning a single straight waypoint through the wall.");
+        Assert.DoesNotContain(path, wp => wp == acrossThinWall && !CollisionHelper.HasLineOfSight(startWorld, wp, walls));
+    }
+
+    [Fact]
+    public void AStarPathfinder_InvalidatesCache_WhenMiddleWallIsModifiedInPlace()
+    {
+        var sealedDoor = new RectangleBounds(160f, 64f, 32f, 256f);
+        var walls = new List<RectangleBounds>
+        {
+            new(0f, 0f, 640f, 32f),
+            sealedDoor,
+            new(0f, 608f, 640f, 32f)
+        };
+
+        IReadOnlyList<Vector2> blockedPath = AStarPathfinder.FindPath(new Vector2(80f, 160f), new Vector2(240f, 160f), walls);
+        walls[1] = new RectangleBounds(160f, 64f, 32f, 48f);
+        IReadOnlyList<Vector2> clearedPath = AStarPathfinder.FindPath(new Vector2(80f, 160f), new Vector2(240f, 160f), walls);
+
+        Assert.True(blockedPath.Count > clearedPath.Count);
+        Assert.Contains(blockedPath, wp => wp.Y > 300f);
+        Assert.All(clearedPath, wp => Assert.True(wp.Y < 200f));
+    }
+
+    [Fact]
+    public void Guard_ChasingAroundOpenVaultCorner_ReachesPlayerWithoutGettingStuck()
+    {
+        using var context = new GameContext();
+        string bankPath = Path.Combine(AppContext.BaseDirectory, "assets", "maps", "level1_city_bank.json");
+        MapLoader.LoadFromFile(bankPath, context);
+        var vaultDoor = new VaultDoor("vault_door", new Vector2(944f, 288f));
+        context.Walls.Add(vaultDoor.OpenDoorBounds);
+        context.PlayerPosition = new Vector2(840f, 288f);
+
+        var patrol = new[] { new Vector2(1060f, 120f), new Vector2(1060f, 480f) };
+        var guard = new Guard("guard_chase", new Vector2(980f, 228f), patrol, moveSpeed: 90f);
+        guard.TransitionTo(new AlertChaseState(guard, patrol, context.PlayerPosition));
+
+        for (int frame = 0; frame < 180 && context.Outcome != HeistOutcome.Caught; frame++)
+        {
+            guard.Update(1f / 60f, context);
+        }
+
+        Assert.Equal(HeistOutcome.Caught, context.Outcome);
     }
 }

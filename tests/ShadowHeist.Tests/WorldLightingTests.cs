@@ -569,10 +569,14 @@ public sealed class WorldLightingTests
             ProceduralSoundSynth.BuildFootstepWav(isSprint: true),
             ProceduralSoundSynth.BuildBrokenGlassWav(),
             ProceduralSoundSynth.BuildLootPickupWav(),
+            ProceduralSoundSynth.BuildCoinTossWav(),
+            ProceduralSoundSynth.BuildEmpBlastWav(),
+            ProceduralSoundSynth.BuildPistolShotWav(),
             ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: false),
             ProceduralSoundSynth.BuildAlarmSirenWav(withLaserZap: true),
             ProceduralSoundSynth.BuildPowerSwitchWav(powerOn: false),
             ProceduralSoundSynth.BuildPowerSwitchWav(powerOn: true),
+            SecurityCueSynth.BuildHackActiveWav(),
             ProceduralSoundSynth.BuildOutcomeWav(isVictory: true),
             ProceduralSoundSynth.BuildOutcomeWav(isVictory: false)
         ];
@@ -647,5 +651,66 @@ public sealed class WorldLightingTests
         context.PlayerPosition = door.Position;
         door.OnInteract(context, context.EventBus);
         manager.SyncState(context);
+
+        Assert.Contains(SoundCue.HackActive, manager.TriggeredCues);
+        Assert.Contains(SoundCue.HackActive, manager.StoppedCues);
+        Assert.Contains(SoundCue.HackComplete, manager.TriggeredCues);
+        Assert.Contains(SoundCue.VaultDoorOpen, manager.TriggeredCues);
+    }
+
+    [Fact]
+    public void AudioManager_NoiseAndEmpRouting_RoutesGadgetsIgnoresUnknownAndKeepsGaitForFootstepsOnly()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        manager.Initialize(context);
+
+        context.UpdateAll(0.5f);
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(50f, 50f), 120f, "DebugClickNoise"));
+        Assert.Empty(manager.TriggeredCues);
+
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(60f, 60f), 280f, "Gadget:Coin", NoiseCategory.Distraction));
+        Assert.Equal(SoundCue.CoinToss, manager.TriggeredCues[^1]);
+        Assert.True(manager.IsNextStepLeft);
+
+        context.EventBus.Publish(new EmpDetonatedEvent(new Vector2(80f, 80f), 220f, 6f));
+        Assert.Equal(SoundCue.EmpBlast, manager.TriggeredCues[^1]);
+        Assert.True(manager.IsNextStepLeft);
+
+        int countBeforeShotNoise = manager.TriggeredCues.Count;
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(85f, 85f), 55f, "Gadget:SuppressedPistol"));
+        Assert.Equal(countBeforeShotNoise, manager.TriggeredCues.Count);
+
+        context.EventBus.Publish(new PistolShotEvent(new Vector2(85f, 85f), new Vector2(180f, 85f)));
+        Assert.Equal(SoundCue.PistolShot, manager.TriggeredCues[^1]);
+        Assert.True(manager.IsNextStepLeft);
+
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(90f, 90f), 220f, "BrokenGlass:glass_1"));
+        Assert.Equal(SoundCue.GlassCrunch, manager.TriggeredCues[^1]);
+        Assert.Equal(1.0f, manager.LastPlayedPitch);
+        Assert.True(manager.IsNextStepLeft);
+
+        context.UpdateAll(0.5f);
+        context.EventBus.Publish(new NoiseEmittedEvent(new Vector2(100f, 100f), 120f, "PlayerFootstep:Walk"));
+        Assert.Equal(SoundCue.WalkStep, manager.TriggeredCues[^1]);
+        Assert.False(manager.IsNextStepLeft);
+        Assert.NotNull(CueSoundBank.ResolveExistingPath("coin_toss.wav"));
+    }
+
+    [Fact]
+    public void CutsceneAudioTracker_WhenEntryCutsceneIsSkipped_StopsEntryCarCues()
+    {
+        using var manager = new AudioManager();
+        var context = new GameContext();
+        context.Cutscene.IsEnabled = true;
+        manager.Initialize(context);
+
+        context.Cutscene.BeginEntry(context.PlayerPosition);
+        manager.SyncState(context);
+        context.Cutscene.SkipEntry();
+        manager.SyncState(context);
+
+        Assert.Contains(SoundCue.CarArrive, manager.StoppedCues);
+        Assert.Contains(SoundCue.CarDoorOpen, manager.StoppedCues);
     }
 }

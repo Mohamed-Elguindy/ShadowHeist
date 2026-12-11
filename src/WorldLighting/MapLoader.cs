@@ -10,10 +10,17 @@ public static class MapLoader
     private const string DefaultHallLaserId = "laser_hall";
     private const string DefaultCorridorGlassId = "glass_corridor_east";
     private const string DefaultLobbyGlassId = "glass_lobby_south";
+    private const string LampObstacleKind = "lamp";
+    private const string DefaultCameraPowerGroupId = "lobby_lights";
+    private const float DefaultCameraSweepAmplitudeDegrees = 55f;
+    private const float DefaultCameraSweepSpeedRadians = 0.7f;
+    private const float DefaultCameraVisionRange = 225f;
+    private const float DefaultCameraHalfAngleDegrees = 26f;
     private const int DefaultTileSize = 64;
     private const int DefaultGridWidth = 20;
     private const int DefaultGridHeight = 12;
     private const float OuterWallThickness = 32f;
+    private const float CenterHalfFactor = 0.5f;
 
     private static readonly Vector2 DefaultPlayerSpawn = new(128f, 640f);
     private static readonly RectangleBounds DefaultGetawayZone = HeistConstants.DefaultGetawayZone;
@@ -35,21 +42,42 @@ public static class MapLoader
 
     public static LevelMapData LoadFromFile(string filePath, GameContext context)
     {
-        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        string json = ResolveExistingPath(filePath) is string existingPath
+            ? File.ReadAllText(existingPath)
+            : string.Empty;
+        return LoadFromJson(json, context);
+    }
+
+    public static IReadOnlyList<Vector2> LoadLampPositionsFromFile(string? filePath)
+    {
+        if (ResolveExistingPath(filePath) is not string existingPath)
         {
-            return LoadFromJson(string.Empty, context);
+            return Array.Empty<Vector2>();
         }
 
-        string json = File.ReadAllText(filePath);
-        return LoadFromJson(json, context);
+        LevelMapDto? dto = JsonSerializer.Deserialize<LevelMapDto>(File.ReadAllText(existingPath), SerializerOptions);
+        if (dto?.Obstacles is null)
+        {
+            return Array.Empty<Vector2>();
+        }
+
+        return dto.Obstacles
+            .Where(o => string.Equals(o.Kind, LampObstacleKind, StringComparison.OrdinalIgnoreCase))
+            .Select(o => new Vector2(o.X + (o.Width * CenterHalfFactor), o.Y + (o.Height * CenterHalfFactor)))
+            .ToArray();
+    }
+
+    private static string? ResolveExistingPath(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return null;
+        if (File.Exists(filePath)) return filePath;
+        string baseRelative = Path.Combine(AppContext.BaseDirectory, filePath);
+        return File.Exists(baseRelative) ? baseRelative : null;
     }
 
     public static LevelMapData LoadFromJson(string json, GameContext context)
     {
-        LevelMapDto? dto = string.IsNullOrWhiteSpace(json)
-            ? null
-            : JsonSerializer.Deserialize<LevelMapDto>(json, SerializerOptions);
-
+        LevelMapDto? dto = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<LevelMapDto>(json, SerializerOptions);
         LevelMapData mapData = ConvertDtoToMapData(dto);
         ApplyToContext(mapData, context);
         return mapData;
@@ -70,29 +98,17 @@ public static class MapLoader
         List<MapGuardDto> guards = dto?.Guards?.FindAll(g => g.Waypoints is { Count: > 0 }) ?? new List<MapGuardDto>();
         List<LaserSpawnData> lasers = BuildLasers(dto?.Lasers);
         List<GlassHazardSpawnData> glassHazards = BuildGlassHazards(dto?.GlassHazards);
+        List<CameraSpawnData> cameras = BuildCameras(dto?.Cameras);
 
         return new LevelMapData(
-            levelName,
-            tileSize,
-            gridWidth,
-            gridHeight,
-            playerSpawn,
-            getawayZone,
-            walls,
-            obstacles,
-            interactables,
-            guards,
-            lasers,
-            glassHazards);
+            levelName, tileSize, gridWidth, gridHeight, playerSpawn,
+            getawayZone, walls, obstacles, interactables, guards, lasers, glassHazards, cameras);
     }
 
     private static RectangleBounds ResolveGetawayZone(RectangleBounds? zone) =>
         zone is { Width: > 0f, Height: > 0f } validZone ? validZone : DefaultGetawayZone;
 
-    private static List<RectangleBounds> BuildWalls(
-        List<RectangleBounds>? wallDtos,
-        float mapPixelWidth,
-        float mapPixelHeight)
+    private static List<RectangleBounds> BuildWalls(List<RectangleBounds>? wallDtos, float mapPixelWidth, float mapPixelHeight)
     {
         List<RectangleBounds> customWalls = ParseCustomWalls(wallDtos);
         return customWalls.Count > 0 ? customWalls : BuildDefaultBankWalls(mapPixelWidth, mapPixelHeight);
@@ -101,19 +117,14 @@ public static class MapLoader
     private static List<RectangleBounds> ParseCustomWalls(List<RectangleBounds>? wallDtos) =>
         wallDtos is null ? new List<RectangleBounds>() : wallDtos.FindAll(wall => wall.Width > 0f && wall.Height > 0f);
 
-    private static List<RectangleBounds> BuildDefaultBankWalls(float mapPixelWidth, float mapPixelHeight) =>
-        new()
-        {
-            new(0f, 0f, mapPixelWidth, OuterWallThickness),
-            new(0f, mapPixelHeight - OuterWallThickness, mapPixelWidth, OuterWallThickness),
-            new(0f, 0f, OuterWallThickness, mapPixelHeight),
-            new(mapPixelWidth - OuterWallThickness, 0f, OuterWallThickness, mapPixelHeight),
-            DefaultVaultTopWall,
-            DefaultVaultBottomWall,
-            DefaultLobbyDividerWall,
-            DefaultVaultEastUpperWall,
-            DefaultVaultEastLowerWall
-        };
+    private static List<RectangleBounds> BuildDefaultBankWalls(float mapPixelWidth, float mapPixelHeight) => new()
+    {
+        new(0f, 0f, mapPixelWidth, OuterWallThickness),
+        new(0f, mapPixelHeight - OuterWallThickness, mapPixelWidth, OuterWallThickness),
+        new(0f, 0f, OuterWallThickness, mapPixelHeight),
+        new(mapPixelWidth - OuterWallThickness, 0f, OuterWallThickness, mapPixelHeight),
+        DefaultVaultTopWall, DefaultVaultBottomWall, DefaultLobbyDividerWall, DefaultVaultEastUpperWall, DefaultVaultEastLowerWall
+    };
 
     private static List<MapPropObstacle> ParseObstacles(List<MapPropObstacle>? dtos) =>
         dtos is null ? new List<MapPropObstacle>() : dtos.FindAll(o => o.Width > 0f && o.Height > 0f);
@@ -121,16 +132,12 @@ public static class MapLoader
     private static List<LaserSpawnData> BuildLasers(List<LaserSpawnDto>? laserDtos)
     {
         var lasers = new List<LaserSpawnData>();
-
         if (laserDtos is not null)
         {
             foreach (LaserSpawnDto dto in laserDtos)
             {
                 if (!string.IsNullOrWhiteSpace(dto.Id))
-                {
-                    Vector2 direction = dto.Direction ?? DefaultHallLaserDirection;
-                    lasers.Add(new LaserSpawnData(dto.Id, new Vector2(dto.X, dto.Y), direction));
-                }
+                    lasers.Add(new LaserSpawnData(dto.Id, new Vector2(dto.X, dto.Y), dto.Direction ?? DefaultHallLaserDirection));
             }
         }
 
@@ -143,23 +150,36 @@ public static class MapLoader
     {
         if (glassDtos is null)
         {
-            return new List<GlassHazardSpawnData>
-            {
-                new(DefaultCorridorGlassId, DefaultCorridorGlassBounds),
-                new(DefaultLobbyGlassId, DefaultLobbyGlassBounds)
-            };
+            return new List<GlassHazardSpawnData> { new(DefaultCorridorGlassId, DefaultCorridorGlassBounds), new(DefaultLobbyGlassId, DefaultLobbyGlassBounds) };
         }
 
         var hazards = new List<GlassHazardSpawnData>(glassDtos.Count);
         foreach (GlassHazardDto dto in glassDtos)
         {
             if (!string.IsNullOrWhiteSpace(dto.Id) && dto.Width > 0f && dto.Height > 0f)
-            {
                 hazards.Add(new GlassHazardSpawnData(dto.Id, new RectangleBounds(dto.X, dto.Y, dto.Width, dto.Height)));
-            }
         }
 
         return hazards;
+    }
+
+    private static List<CameraSpawnData> BuildCameras(List<CameraSpawnDto>? cameraDtos)
+    {
+        if (cameraDtos is null) return new List<CameraSpawnData>();
+        var cameras = new List<CameraSpawnData>(cameraDtos.Count);
+        foreach (CameraSpawnDto dto in cameraDtos)
+        {
+            if (string.IsNullOrWhiteSpace(dto.Id)) continue;
+            cameras.Add(new CameraSpawnData(
+                dto.Id, new Vector2(dto.X, dto.Y), dto.CenterAngleDegrees,
+                dto.SweepAmplitudeDegrees ?? DefaultCameraSweepAmplitudeDegrees,
+                dto.SweepSpeedRadians ?? DefaultCameraSweepSpeedRadians,
+                dto.VisionRange ?? DefaultCameraVisionRange,
+                dto.HalfAngleDegrees ?? DefaultCameraHalfAngleDegrees,
+                string.IsNullOrWhiteSpace(dto.PowerGroupId) ? DefaultCameraPowerGroupId : dto.PowerGroupId));
+        }
+
+        return cameras;
     }
 
     private static void ApplyToContext(LevelMapData mapData, GameContext context)
@@ -167,12 +187,6 @@ public static class MapLoader
         context.PlayerPosition = mapData.PlayerSpawn;
         context.Walls.Clear();
         context.Walls.AddRange(mapData.Walls);
-        if (mapData.Obstacles is not null)
-        {
-            foreach (MapPropObstacle obstacle in mapData.Obstacles)
-            {
-                context.Walls.Add(obstacle.ToBounds());
-            }
-        }
+        if (mapData.Obstacles is not null) context.Walls.AddRange(mapData.Obstacles.Select(o => o.ToBounds()));
     }
 }

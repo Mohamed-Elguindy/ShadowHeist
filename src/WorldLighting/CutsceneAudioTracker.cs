@@ -25,15 +25,14 @@ internal sealed class CutsceneAudioTracker
         _escapeEngineStarted = false;
     }
 
-    public void Update(GameContext context, Action<SoundCue> playCue)
+    public void Update(GameContext context, Action<SoundCue> playCue, Action<SoundCue> stopCue)
     {
         CutsceneMode mode = context.Cutscene.Mode;
         float elapsed = context.Cutscene.ElapsedSeconds;
-        bool modeChanged = mode != _lastMode;
 
-        if (modeChanged)
+        if (mode != _lastMode)
         {
-            HandleModeTransition(context, mode, playCue);
+            HandleModeTransition(context, mode, playCue, stopCue);
             _lastMode = mode;
         }
 
@@ -47,12 +46,24 @@ internal sealed class CutsceneAudioTracker
         }
     }
 
-    private void HandleModeTransition(GameContext context, CutsceneMode newMode, Action<SoundCue> playCue)
+    private void HandleModeTransition(
+        GameContext context,
+        CutsceneMode newMode,
+        Action<SoundCue> playCue,
+        Action<SoundCue> stopCue)
     {
-        if (_lastMode == CutsceneMode.EntryArrival && newMode == CutsceneMode.None && !_entryDoorClosed && !context.Cutscene.WasEntrySkipped)
+        if (_lastMode == CutsceneMode.EntryArrival && newMode == CutsceneMode.None)
         {
-            _entryDoorClosed = true;
-            playCue(SoundCue.CarDoorClose);
+            if (context.Cutscene.WasEntrySkipped)
+            {
+                stopCue(SoundCue.CarArrive);
+                stopCue(SoundCue.CarDoorOpen);
+            }
+            else if (!_entryDoorClosed)
+            {
+                _entryDoorClosed = true;
+                playCue(SoundCue.CarDoorClose);
+            }
         }
 
         if (newMode == CutsceneMode.EntryArrival)
